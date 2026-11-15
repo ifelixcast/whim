@@ -1,10 +1,11 @@
+import EventCarousel from '../../components/EventCarousel'
 // Home tab: lists open events that haven't expired yet, and lets you join them.
+import { useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
-import { useFocusEffect } from 'expo-router'
-import { supabase } from '../../lib/supabase'
-import { useAuth } from '../../context/AuthContext'
 import { Event } from '../../../shared/types'
+import { useAuth } from '../../context/AuthContext'
+import { supabase } from '../../lib/supabase'
 import { colors, space } from '../../lib/theme'
 
 // How many whole minutes until an event expires (never negative).
@@ -102,6 +103,7 @@ export default function Feed() {
       ListEmptyComponent={
         refreshing ? undefined : <Text style={styles.empty}>Nothing happening nearby yet. Start one with the + button.</Text>
       }
+      ListFooterComponent={<EventCarousel />}
     />
   )
 }
