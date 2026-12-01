@@ -1,7 +1,8 @@
 // Root layout: wraps every screen in the app.
 // It loads fonts, keeps the splash screen up while the app starts, and decides which
 // screens you can reach depending on whether you're logged in.
-import { Stack } from 'expo-router'
+import { useEffect } from 'react'
+import { Stack, router } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import {
   BricolageGrotesque_400Regular,
@@ -21,7 +22,7 @@ SplashScreen.preventAutoHideAsync()
 // Decides what to show: the splash while loading, then the right screens for the user.
 function RootNavigator() {
   // session is null when logged out; loading is true until we know either way.
-  const { session, loading } = useAuth()
+  const { session, loading, needsTags } = useAuth()
 
   // Every font the app uses must be listed here, or text falls back to the system font.
   const [fontsLoaded] = useFonts({
@@ -34,6 +35,12 @@ function RootNavigator() {
     Inter_700Bold,
   })
 
+  // New account: open the tags popup over the tabs once the app is ready.
+  const ready = !loading && fontsLoaded
+  useEffect(() => {
+    if (ready && session && needsTags) router.push('/tags')
+  }, [ready, session, needsTags])
+
   // Still starting up: show the splash, then hide the native one once ours has drawn.
   if (loading || !fontsLoaded) {
     return <Splash onLayout={() => SplashScreen.hide()} />
@@ -45,6 +52,7 @@ function RootNavigator() {
       {/* Logged in: the tab screens in app/(tabs), plus Edit profile opened on top of them. */}
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="tags" options={{ presentation: 'modal', gestureEnabled: false }} />
         <Stack.Screen name="edit-profile" options={{ headerShown: true, title: 'Edit profile', headerBackTitle: 'Back' }} />
       </Stack.Protected>
 

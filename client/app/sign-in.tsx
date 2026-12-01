@@ -15,6 +15,7 @@ import {
 import { Image } from 'expo-image'
 import { supabase } from '../lib/supabase'
 import { brand, fonts } from '../lib/theme'
+import { useAuth } from '../context/AuthContext'
 
 // Figma frame is 393pt wide; the logo scales with screen width.
 const FRAME_WIDTH = 393
@@ -30,6 +31,7 @@ export default function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const { setNeedsTags } = useAuth()
 
   // Checks both fields are filled in before calling Supabase. Without this, an empty
   // sign-up comes back as the confusing "Anonymous sign-ins are disabled".
@@ -60,8 +62,11 @@ export default function SignIn() {
       return
     }
     setBusy(true)
+    // Flag set before signing up so the tags popup opens as soon as the session arrives.
+    setNeedsTags(true)
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
     setBusy(false)
+    if (error || !data.session) setNeedsTags(false)
     if (error) {
       Alert.alert('Sign up failed', error.message)
     } else if (!data.session) {
