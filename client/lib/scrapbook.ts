@@ -25,21 +25,52 @@ export const PAPERS: Record<string, { label: string; source: number; ink: string
 export const DEFAULT_PAPER = 'grid'
 
 // ---- Scraps (built-in stickers) ----
-// `aspect` is height / width of the artwork; `width` is its starting size in page units.
-export const SCRAPS: Record<string, { label: string; source: number; aspect: number; width: number }> = {
-  'tape-white': { label: 'Clear tape', source: require('../assets/images/scrapbook/scrap-tape-white.svg'), aspect: 36 / 160, width: 110 },
-  'tape-stripe': { label: 'Striped tape', source: require('../assets/images/scrapbook/scrap-tape-stripe.svg'), aspect: 36 / 160, width: 110 },
-  'tape-green': { label: 'Green tape', source: require('../assets/images/scrapbook/scrap-tape-green.svg'), aspect: 36 / 160, width: 110 },
-  'torn-grid': { label: 'Torn paper', source: require('../assets/images/scrapbook/scrap-torn-grid.svg'), aspect: 110 / 140, width: 130 },
-  stamp: { label: 'Stamp', source: require('../assets/images/scrapbook/scrap-stamp.svg'), aspect: 1, width: 80 },
-  star: { label: 'Star', source: require('../assets/images/scrapbook/scrap-star.svg'), aspect: 1, width: 70 },
-  burst: { label: 'Burst', source: require('../assets/images/scrapbook/scrap-burst.svg'), aspect: 1, width: 70 },
-  arrow: { label: 'Arrow', source: require('../assets/images/scrapbook/scrap-arrow.svg'), aspect: 140 / 80, width: 34 },
-  circle: { label: 'Circle', source: require('../assets/images/scrapbook/scrap-circle.svg'), aspect: 80 / 200, width: 140 },
-  heart: { label: 'Heart', source: require('../assets/images/scrapbook/scrap-heart.svg'), aspect: 110 / 120, width: 60 },
-  ticket: { label: 'Ticket', source: require('../assets/images/scrapbook/scrap-ticket.svg'), aspect: 80 / 160, width: 110 },
-  clip: { label: 'Paperclip', source: require('../assets/images/scrapbook/scrap-clip.svg'), aspect: 110 / 40, width: 22 },
-  smiley: { label: 'Smiley', source: require('../assets/images/scrapbook/scrap-smiley.svg'), aspect: 1, width: 56 },
+// `aspect` is height / width of the artwork; `width` is its starting size in page units;
+// `group` is the heading it's listed under in the Scraps picker.
+export const SCRAP_GROUPS = ['Tape', 'Paper bits', 'Doodles', 'Stickers'] as const
+type ScrapGroup = (typeof SCRAP_GROUPS)[number]
+
+const scrap = (label: string, group: ScrapGroup, source: number, aspect: number, width: number) => ({
+  label,
+  group,
+  source,
+  aspect,
+  width,
+})
+
+export const SCRAPS: Record<string, ReturnType<typeof scrap>> = {
+  // Tape
+  'tape-white': scrap('Clear', 'Tape', require('../assets/images/scrapbook/scrap-tape-white.svg'), 36 / 160, 110),
+  'tape-stripe': scrap('Striped', 'Tape', require('../assets/images/scrapbook/scrap-tape-stripe.svg'), 36 / 160, 110),
+  'tape-green': scrap('Green', 'Tape', require('../assets/images/scrapbook/scrap-tape-green.svg'), 36 / 160, 110),
+  'tape-kraft': scrap('Masking', 'Tape', require('../assets/images/scrapbook/scrap-tape-kraft.svg'), 36 / 160, 110),
+  'tape-dots': scrap('Dotted', 'Tape', require('../assets/images/scrapbook/scrap-tape-dots.svg'), 36 / 160, 110),
+  // Paper bits
+  'torn-grid': scrap('Torn paper', 'Paper bits', require('../assets/images/scrapbook/scrap-torn-grid.svg'), 110 / 140, 130),
+  sticky: scrap('Sticky note', 'Paper bits', require('../assets/images/scrapbook/scrap-sticky.svg'), 1, 100),
+  ticket: scrap('Ticket', 'Paper bits', require('../assets/images/scrapbook/scrap-ticket.svg'), 80 / 160, 110),
+  tag: scrap('Tag', 'Paper bits', require('../assets/images/scrapbook/scrap-tag.svg'), 80 / 150, 110),
+  postage: scrap('Postage stamp', 'Paper bits', require('../assets/images/scrapbook/scrap-postage.svg'), 120 / 100, 64),
+  film: scrap('Film strip', 'Paper bits', require('../assets/images/scrapbook/scrap-film.svg'), 80 / 192, 150),
+  clip: scrap('Paperclip', 'Paper bits', require('../assets/images/scrapbook/scrap-clip.svg'), 110 / 40, 22),
+  // Doodles
+  arrow: scrap('Arrow', 'Doodles', require('../assets/images/scrapbook/scrap-arrow.svg'), 140 / 80, 34),
+  circle: scrap('Circle', 'Doodles', require('../assets/images/scrapbook/scrap-circle.svg'), 80 / 200, 140),
+  squiggle: scrap('Squiggle', 'Doodles', require('../assets/images/scrapbook/scrap-squiggle.svg'), 40 / 200, 140),
+  star: scrap('Star', 'Doodles', require('../assets/images/scrapbook/scrap-star.svg'), 1, 70),
+  sparkle: scrap('Sparkles', 'Doodles', require('../assets/images/scrapbook/scrap-sparkle.svg'), 1, 64),
+  speech: scrap('Speech bubble', 'Doodles', require('../assets/images/scrapbook/scrap-speech.svg'), 110 / 140, 120),
+  music: scrap('Music', 'Doodles', require('../assets/images/scrapbook/scrap-music.svg'), 1, 54),
+  // Stickers
+  stamp: scrap('Stamp', 'Stickers', require('../assets/images/scrapbook/scrap-stamp.svg'), 1, 80),
+  burst: scrap('Burst', 'Stickers', require('../assets/images/scrapbook/scrap-burst.svg'), 1, 70),
+  heart: scrap('Heart', 'Stickers', require('../assets/images/scrapbook/scrap-heart.svg'), 110 / 120, 60),
+  smiley: scrap('Smiley', 'Stickers', require('../assets/images/scrapbook/scrap-smiley.svg'), 1, 56),
+  flower: scrap('Daisy', 'Stickers', require('../assets/images/scrapbook/scrap-flower.svg'), 1, 64),
+  sun: scrap('Sun', 'Stickers', require('../assets/images/scrapbook/scrap-sun.svg'), 1, 64),
+  pin: scrap('Map pin', 'Stickers', require('../assets/images/scrapbook/scrap-pin.svg'), 110 / 80, 40),
+  pizza: scrap('Pizza', 'Stickers', require('../assets/images/scrapbook/scrap-pizza.svg'), 140 / 120, 56),
+  cassette: scrap('Cassette', 'Stickers', require('../assets/images/scrapbook/scrap-cassette.svg'), 100 / 160, 110),
 }
 
 // ---- Text styles ----

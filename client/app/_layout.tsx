@@ -2,6 +2,7 @@
 // It loads fonts, keeps the splash screen up while the app starts, and decides which
 // screens you can reach depending on whether you're logged in.
 import { Stack } from 'expo-router'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import * as SplashScreen from 'expo-splash-screen'
 import {
   BricolageGrotesque_400Regular,
@@ -58,7 +59,14 @@ function RootNavigator() {
         />
         <Stack.Screen
           name="scrapbook/[eventId]"
-          options={{ headerShown: true, title: 'Your page', headerBackTitle: 'Scrapbook', headerShadowVisible: false }}
+          options={{
+            headerShown: true,
+            title: 'Your page',
+            headerBackTitle: 'Scrapbook',
+            headerShadowVisible: false,
+            // Turns off iOS swipe-back on this screen, so it can't steal drags on the page.
+            gestureEnabled: false,
+          }}
         />
       </Stack.Protected>
 
@@ -71,10 +79,13 @@ function RootNavigator() {
 }
 
 // AuthProvider must wrap the navigator so useAuth() works on every screen.
+// GestureHandlerRootView lets react-native-gesture-handler work anywhere in the app (scrapbook pages use it).
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <RootNavigator />
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+    </GestureHandlerRootView>
   )
 }
