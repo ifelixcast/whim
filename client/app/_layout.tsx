@@ -56,9 +56,10 @@ function RootNavigator() {
         <Stack.Screen name="edit-profile" options={{ headerShown: true, title: 'Edit profile', headerBackTitle: 'Back' }} />
       </Stack.Protected>
 
-      {/* Logged out: only the sign-in screen */}
+      {/* Logged out: Sign in, and Create account for new users */}
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="create-account" />
       </Stack.Protected>
     </Stack>
   )
