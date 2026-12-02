@@ -6,8 +6,10 @@ export type FeedEvent = {
   title: string
   when: string
   where: string
-  going: number
-  color: string // card background
+  going?: number
+  imageUrl?: string
+  url?: string // link to the full event page
+  color: string // card background when there's no image
 }
 
 export const MOCK_FEED_EVENTS: FeedEvent[] = [

@@ -1,7 +1,7 @@
 // Keeps track of who is logged in, for the whole app.
 // Any screen can call useAuth() to get the current Supabase session (null when logged out).
-import { createContext, PropsWithChildren, useContext, useEffect, useState } from 'react'
 import { Session } from '@supabase/supabase-js'
+import { createContext, PropsWithChildren, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 // What useAuth() gives you.
