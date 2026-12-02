@@ -5,15 +5,22 @@
 // The states an event can be in.
 export type EventStatus = 'open' | 'full' | 'cancelled' | 'completed'
 
+// Whether someone is in an event or left it (event_buddies.status).
+// Only 'accepted' people count toward spots; see server/supabase/join_events.sql.
+export type BuddyStatus = 'accepted' | 'left'
+
 // One user's profile (the "profiles" table).
 export type Profile = {
   id: string // uuid, same as auth.users.id
   username: string | null
   name: string | null
   birthday: string | null // 'YYYY-MM-DD'
-  bio: string | null
+  bio: string | null // up to 80 characters (Edit profile limits it)
+  phone: string | null // see setup.sql section 6
   university_id: number | null
   interests: string[] | null // shown as the "Into" chips; see server/supabase/setup.sql section 4
+  avatar_url: string | null // public URL of the photo in the "avatars" bucket; see setup.sql section 5
+  onboarding_completed: boolean // false until they finish or skip the interests screen
   created_at: string
 }
 
@@ -46,17 +53,39 @@ export type Event = {
   expires_at: string
   lat: number | null
   lng: number | null
-  max_participants: number | null
+  max_participants: number | null // guests allowed, not counting the host
   status: EventStatus
+  // The columns below come from server/supabase/create_event.sql.
+  category: string | null // one of shared/categories.ts
+  location_name: string | null
+  visibility: EventVisibility
+  requires_approval: boolean
+  cover_url: string | null // public URL in the "event-photos" bucket
+  backdrop: EventBackdrop
+  backdrop_url: string | null // set when backdrop is 'photo'
   created_at: string
 }
+
+// Who can see an event, and the background it's shown on (picked on the create screen).
+export type EventVisibility = 'nearby' | 'school' | 'friends'
+export type EventBackdrop = 'meadow' | 'mist' | 'paper' | 'cocoa' | 'photo'
 
 // Someone who joined an event (the "event_buddies" table).
 export type EventBuddy = {
   id: number
   event_id: number
   profile_id: string
+  status: BuddyStatus
   joined_at: string
+}
+
+// Ranked sidequest counts derived from the event_buddies table.
+export type SidequestLeaderboardRow = {
+  profile_id: string
+  username: string | null
+  name: string | null
+  sidequests_went_on: number
+  rank: number
 }
 
 // ---- Scrapbook (the "scrapbook_pages" table, see server/supabase/scrapbook.sql) ----

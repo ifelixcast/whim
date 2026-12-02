@@ -101,7 +101,7 @@ export default function Scrapbook() {
       columnWrapperStyle={{ gap: GAP }}
       ListHeaderComponent={
         <Text style={styles.intro}>
-          A page for every activity you've been to. Add photos, notes and scraps to remember it.
+          A page for every activity you&apos;ve been to. Add photos, notes and scraps to remember it.
         </Text>
       }
       ListEmptyComponent={
