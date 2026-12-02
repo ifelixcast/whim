@@ -1,16 +1,17 @@
 // Scrapbook page editor: one page for one event you attended.
 // Add photos from your phone, text in different fonts, built-in scraps, and pick the paper.
-// Tap something to select it, drag to move it, and use the bar at the bottom to change it.
+// Tap something to select it, drag to move it, pinch to resize and twist to tilt
+// (see PageCanvas). The bar at the bottom has the rest: edit, frame, bring to front, delete.
 // Changes save automatically to the scrapbook_pages table (see server/supabase/scrapbook.sql).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as ImagePicker from 'expo-image-picker'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { ScrapbookFrame, ScrapbookItem } from '../../../shared/types'
-import PageCanvas from '../../components/scrapbook/PageCanvas'
+import PageCanvas, { ItemChange } from '../../components/scrapbook/PageCanvas'
 import { PickerSheet, TextDraft, TextSheet } from '../../components/scrapbook/Sheets'
 import {
   DEFAULT_PAPER,
@@ -157,13 +158,11 @@ export default function ScrapbookPageEditor() {
     setSelectedId(newItems[newItems.length - 1]?.id ?? null)
   }
 
-  // Dragging: keep at least part of the item on the page so it can't get lost.
-  function moveItem(id: string, x: number, y: number) {
-    updateItem(id, (item) => ({
-      ...item,
-      x: Math.min(PAGE.width - item.w * 0.3, Math.max(-item.w * 0.7, x)),
-      y: Math.min(PAGE.height - 20, Math.max(-20, y)),
-    }))
+  // Drag, pinch or twist on the page: new position, size and tilt (text also gets a new font size).
+  function changeFromGesture(id: string, { size, ...change }: ItemChange) {
+    updateItem(id, (item) =>
+      item.kind === 'text' && size !== undefined ? { ...item, ...change, size } : { ...item, ...change }
+    )
   }
 
   // ---- Toolbar actions ----
@@ -250,21 +249,6 @@ export default function ScrapbookPageEditor() {
     setTextDraft(null)
   }
 
-  // Makes the selected item bigger or smaller (text grows its font too).
-  function resize(factor: number) {
-    if (!selectedId) return
-    updateItem(selectedId, (item) => {
-      const w = Math.min(PAGE.width, Math.max(20, item.w * factor))
-      const grow = w / item.w
-      return item.kind === 'text' ? { ...item, w, size: item.size * grow } : { ...item, w }
-    })
-  }
-
-  function rotate(degrees: number) {
-    if (!selectedId) return
-    updateItem(selectedId, (item) => ({ ...item, rotation: (item.rotation + degrees) % 360 }))
-  }
-
   // Moves the selected item on top of everything else.
   function bringToFront() {
     if (!selectedId) return
@@ -305,7 +289,8 @@ export default function ScrapbookPageEditor() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.status}>{statusText}</Text>
+      {/* Save status, or how to move things while something is selected. */}
+      <Text style={styles.status}>{selected ? 'Drag to move, pinch to resize, twist to tilt' : statusText}</Text>
 
       {/* The page, sitting on the "desk". */}
       <View style={styles.desk}>
@@ -319,7 +304,7 @@ export default function ScrapbookPageEditor() {
             editable
             selectedId={selectedId}
             onSelect={setSelectedId}
-            onMove={moveItem}
+            onChangeItem={changeFromGesture}
           />
         </View>
       </View>
@@ -334,17 +319,13 @@ export default function ScrapbookPageEditor() {
       {/* Bottom bar: tools for the selected item, or ways to add things. */}
       <View style={[styles.toolbar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         {selected ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolRow}>
+          <View style={styles.toolRow}>
             <Tool label="Done" onPress={() => setSelectedId(null)} strong />
             {selected.kind === 'text' ? <Tool label="Edit" onPress={() => openTextSheet(selected)} /> : null}
             {selected.kind === 'photo' ? <Tool label="Frame" onPress={nextFrame} /> : null}
-            <Tool label="Bigger" onPress={() => resize(1.15)} />
-            <Tool label="Smaller" onPress={() => resize(1 / 1.15)} />
-            <Tool label="Tilt ↺" onPress={() => rotate(-8)} />
-            <Tool label="Tilt ↻" onPress={() => rotate(8)} />
             <Tool label="To front" onPress={bringToFront} />
             <Tool label="Delete" onPress={removeSelected} danger />
-          </ScrollView>
+          </View>
         ) : (
           <View style={styles.addRow}>
             <AddButton icon="📷" label="Photos" onPress={addPhotos} disabled={addingPhotos} />
@@ -360,7 +341,7 @@ export default function ScrapbookPageEditor() {
       <PickerSheet
         title="Scraps"
         visible={sheet === 'scraps'}
-        options={Object.entries(SCRAPS).map(([key, scrap]) => ({ key, label: scrap.label, source: scrap.source }))}
+        options={Object.entries(SCRAPS).map(([key, scrap]) => ({ key, label: scrap.label, source: scrap.source, group: scrap.group }))}
         onPick={addScrap}
         onClose={() => setSheet(null)}
       />
@@ -435,10 +416,13 @@ const styles = StyleSheet.create({
   addButton: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 6 },
   addIcon: { fontSize: 22 },
   addLabel: { fontFamily: fonts.semiBold, fontSize: 12, color: profileColors.ink },
-  toolRow: { gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
+  // At most four equal buttons, so they always fit the screen.
+  toolRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
   tool: {
-    height: 38,
-    paddingHorizontal: 14,
+    flex: 1,
+    height: 40,
+    paddingHorizontal: 6,
+    alignItems: 'center',
     borderRadius: 19,
     borderWidth: 1.5,
     borderColor: profileColors.border,

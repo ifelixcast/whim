@@ -1,7 +1,7 @@
 // Pop-up sheets used by the scrapbook page editor:
 // - TextSheet: type text and choose its font, ink color and tape label.
 // - PickerSheet: a grid of papers or scraps to choose from.
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Modal,
@@ -124,7 +124,8 @@ function TextForm({ initial, onCancel, onDone }: { initial: TextDraft } & Omit<T
   )
 }
 
-type PickerOption = { key: string; label: string; source: number }
+// `group` is optional; options with a group get a heading above the first one of each group.
+type PickerOption = { key: string; label: string; source: number; group?: string }
 
 type PickerSheetProps = {
   title: string
@@ -152,9 +153,12 @@ export function PickerSheet({ title, visible, options, selectedKey, onPick, onCl
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.grid} style={styles.gridScroll}>
-            {options.map((option) => (
+            {options.map((option, index) => (
+              <Fragment key={option.key}>
+                {option.group && option.group !== options[index - 1]?.group ? (
+                  <Text style={styles.groupHeading}>{option.group}</Text>
+                ) : null}
               <Pressable
-                key={option.key}
                 onPress={() => onPick(option.key)}
                 accessibilityRole="button"
                 accessibilityLabel={option.label}
@@ -171,6 +175,7 @@ export function PickerSheet({ title, visible, options, selectedKey, onPick, onCl
                   {option.label}
                 </Text>
               </Pressable>
+              </Fragment>
             ))}
           </ScrollView>
         </View>
@@ -230,9 +235,9 @@ const styles = StyleSheet.create({
   toggleText: { fontFamily: fonts.medium, fontSize: 15, color: profileColors.ink },
 
   // Grid of papers or scraps.
-  gridScroll: { maxHeight: 380 },
+  gridScroll: { maxHeight: 440 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingBottom: 8 },
-  tile: { width: '30%', alignItems: 'center', gap: 6 },
+  tile: { width: '22%', alignItems: 'center', gap: 6 },
   tileArt: {
     width: '100%',
     aspectRatio: 1,
@@ -242,6 +247,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tileArtOn: { borderWidth: 2.5, borderColor: scrapbookColors.selection },
+  groupHeading: { width: '100%', fontFamily: fonts.monoBold, fontSize: 12, letterSpacing: 0.6, color: profileColors.slate, marginTop: 4 },
   tileLabel: { fontFamily: fonts.medium, fontSize: 13, color: profileColors.slate },
   pressed: { opacity: 0.7 },
 })
