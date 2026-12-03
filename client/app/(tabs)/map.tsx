@@ -1,17 +1,19 @@
 // Map tab: Apple map centered on the user, with Eventbrite events as pins,
-// a full-map heat wash, the user's marker, and a half-screen sheet when a pin is tapped.
+// a full-map heat wash, a blinking eye for the user, and a half-screen sheet when a pin is tapped.
 import * as Location from 'expo-location'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import MapView, { Circle, Marker } from 'react-native-maps'
+import EventSheet, { SheetState } from '../../components/map/EventSheet'
+import EyeMarker from '../../components/map/EyeMarker'
 import { fetchFeaturedEvents } from '../../lib/eventbrite'
 import { FeedEvent } from '../../lib/mockFeedEvents'
 import { makeMockPeople, Point } from '../../lib/mockMapData'
 import { colors } from '../../lib/theme'
-import EventSheet, { SheetState } from '../../components/map/EventSheet'
 
 const TEAL = '#0F7C7A'
 const PAPER = '#F3F5F1'
+const CREAM = '#F7EBCB'
 const SHEET = '#FAFBF8'
 const INK = '#14303A'
 const MUTED = '#4E6670'
@@ -19,9 +21,6 @@ const LINE = '#D5DDD9'
 
 // Heat color: coral, as red, green, blue numbers.
 const HEAT_RGB = '232, 93, 74'
-
-// Your photo on the map. Paste an image link here, or leave it empty to show "You".
-const MY_PHOTO_URL = ''
 
 const DISTANCE_OPTIONS = [1, 5, 10]
 
@@ -182,30 +181,29 @@ export default function MapScreen() {
           })
         })}
 
-        {/* Event pins: Eventbrite events at their real venues. Tap one to open the event sheet. */}
-        {events.map((event) => (
-          <Marker
-            key={event.id}
-            coordinate={{ latitude: event.latitude!, longitude: event.longitude! }}
-            onPress={() => {
-              setSelectedEvent(event)
-              setSheet('half')
-            }}
-          />
-        ))}
+        {/* Event pins: teal ovals at each event's real venue. The selected one is bigger. */}
+        {events.map((event) => {
+          const isSelected = selectedEvent?.id === event.id && sheet !== 'closed'
+          return (
+            <Marker
+              key={event.id}
+              coordinate={{ latitude: event.latitude!, longitude: event.longitude! }}
+              anchor={{ x: 0.5, y: 0.5 }}
+              onPress={() => {
+                setSelectedEvent(event)
+                setSheet('half')
+              }}
+              accessibilityLabel={event.title}
+            >
+              <View style={[styles.oval, isSelected && styles.ovalSelected]} />
+            </Marker>
+          )
+        })}
 
-        {/* You */}
+        {/* You: the blinking eye. tracksViewChanges keeps its animation running on the map. */}
         {userLocation && (
-          <Marker key="you" coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
-            <View style={styles.youRing}>
-              {MY_PHOTO_URL ? (
-                <Image source={{ uri: MY_PHOTO_URL }} style={styles.youPhoto} />
-              ) : (
-                <View style={[styles.youPhoto, styles.youPlaceholder]}>
-                  <Text style={styles.youText}>You</Text>
-                </View>
-              )}
-            </View>
+          <Marker key="you" coordinate={userLocation} anchor={{ x: 0.5, y: 0.55 }} tracksViewChanges>
+            <EyeMarker />
           </Marker>
         )}
       </MapView>
@@ -250,16 +248,15 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
 
-  youRing: {
-    padding: 2,
-    backgroundColor: PAPER,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: INK,
+  oval: {
+    width: 34,
+    height: 21,
+    borderRadius: 999,
+    backgroundColor: TEAL,
+    borderWidth: 2.5,
+    borderColor: CREAM,
   },
-  youPhoto: { width: 36, height: 36, borderRadius: 18 },
-  youPlaceholder: { backgroundColor: INK, alignItems: 'center', justifyContent: 'center' },
-  youText: { color: PAPER, fontSize: 11, fontWeight: '600' },
+  ovalSelected: { width: 44, height: 27 },
 
   distancePicker: {
     position: 'absolute',
