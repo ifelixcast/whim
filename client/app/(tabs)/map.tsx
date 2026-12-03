@@ -1,10 +1,12 @@
-// Map tab: Apple map centered on the user, with Apple pins for events,
+// Map tab: Apple map centered on the user, with Eventbrite events as pins,
 // a full-map heat wash, the user's marker, and a popup when a pin is tapped.
 import * as Location from 'expo-location'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import MapView, { Circle, Marker } from 'react-native-maps'
-import { makeMockEvents, makeMockPeople, MapEvent, Point } from '../../lib/mockMapData'
+import { fetchFeaturedEvents } from '../../lib/eventbrite'
+import { FeedEvent } from '../../lib/mockFeedEvents'
+import { makeMockPeople, Point } from '../../lib/mockMapData'
 import { colors } from '../../lib/theme'
 
 const TEAL = '#0F7C7A'
@@ -14,8 +16,8 @@ const INK = '#14303A'
 const MUTED = '#4E6670'
 const LINE = '#D5DDD9'
 
-// Heat color (#EEDC9A) as red, green, blue numbers.
-const HEAT_RGB = '246, 38, 129'
+// Heat color: coral, as red, green, blue numbers.
+const HEAT_RGB = '232, 93, 74'
 
 // Your photo on the map. Paste an image link here, or leave it empty to show "You".
 const MY_PHOTO_URL = ''
@@ -25,7 +27,7 @@ const DISTANCE_OPTIONS = [1, 5, 10]
 // How zoomed in the map is. Smaller = closer in.
 const ZOOM_FACTOR = 0.9
 
-// HEAT SETTINGS (stronger than before, since #EEDC9A is a light color)
+// HEAT SETTINGS
 const WASH_OPACITY = 0.0 // light tint over the whole map
 const WASH_RADIUS_METERS = 50_000
 const CROWD_RADIUS_METERS = 350 // people this close together count as one crowd
@@ -84,8 +86,8 @@ export default function MapScreen() {
   const [userLocation, setUserLocation] = useState<Point | null>(null)
   const [initialRegion, setInitialRegion] = useState<typeof FALLBACK_REGION | null>(null)
   const [crowds, setCrowds] = useState<Crowd[]>([])
-  const [events, setEvents] = useState<MapEvent[]>([])
-  const [selectedEvent, setSelectedEvent] = useState<MapEvent | null>(null)
+  const [events, setEvents] = useState<FeedEvent[]>([])
+  const [selectedEvent, setSelectedEvent] = useState<FeedEvent | null>(null)
 
   // When the screen opens: ask for location, center the map, load events and heat.
   useEffect(() => {
@@ -106,9 +108,13 @@ export default function MapScreen() {
       setUserLocation(here)
       setInitialRegion(regionForRadius(here, miles))
       setCrowds(makeCrowds(makeMockPeople(here))) // FAKE people (see lib/mockMapData.ts)
-      setEvents(makeMockEvents(here)) // FAKE events (see lib/mockMapData.ts)
     }
     centerOnUser()
+
+    // Real events from Eventbrite. Online events (no venue location) are skipped.
+    fetchFeaturedEvents()
+      .then((loaded) => setEvents(loaded.filter((e) => e.latitude && e.longitude)))
+      .catch((error) => console.warn('Eventbrite load failed:', error))
   }, [])
 
   // Pick a distance: update it and zoom the map to fit.
@@ -174,11 +180,11 @@ export default function MapScreen() {
           })
         })}
 
-        {/* Event pins: regular Apple map pins. Tap one to open the popup. */}
+        {/* Event pins: Eventbrite events at their real venues. Tap one to open the popup. */}
         {events.map((event) => (
           <Marker
             key={event.id}
-            coordinate={{ latitude: event.latitude, longitude: event.longitude }}
+            coordinate={{ latitude: event.latitude!, longitude: event.longitude! }}
             onPress={() => setSelectedEvent(event)}
           />
         ))}
@@ -228,11 +234,17 @@ export default function MapScreen() {
         />
       </View>
 
-      {/* Event popup (blank for now) */}
+      {/* Event popup (the half-screen sheet comes in a later step) */}
       {selectedEvent && (
         <View style={styles.popup}>
           <View style={styles.popupTop}>
-            <Text style={styles.popupTitle}>{selectedEvent.title}</Text>
+            <View style={styles.popupText}>
+              <Text style={styles.popupTitle}>{selectedEvent.title}</Text>
+              <Text style={styles.popupMeta}>
+                {selectedEvent.when}
+                {selectedEvent.where ? ` · ${selectedEvent.where}` : ''}
+              </Text>
+            </View>
             <Pressable
               onPress={() => setSelectedEvent(null)}
               hitSlop={12}
@@ -241,7 +253,6 @@ export default function MapScreen() {
               <Text style={styles.popupClose}>✕</Text>
             </Pressable>
           </View>
-          {/* TODO: event details, join button, etc. */}
         </View>
       )}
     </View>
@@ -309,6 +320,8 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   popupTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  popupTitle: { color: INK, fontSize: 18, fontWeight: '600', flexShrink: 1 },
+  popupText: { flexShrink: 1 },
+  popupTitle: { color: INK, fontSize: 18, fontWeight: '600' },
+  popupMeta: { color: MUTED, fontSize: 13, marginTop: 4 },
   popupClose: { color: MUTED, fontSize: 18 },
 })
