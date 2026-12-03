@@ -1,5 +1,5 @@
 // Map tab: Apple map centered on the user, with Eventbrite events as pins,
-// a full-map heat wash, the user's marker, and a popup when a pin is tapped.
+// a full-map heat wash, the user's marker, and a half-screen sheet when a pin is tapped.
 import * as Location from 'expo-location'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
@@ -8,6 +8,7 @@ import { fetchFeaturedEvents } from '../../lib/eventbrite'
 import { FeedEvent } from '../../lib/mockFeedEvents'
 import { makeMockPeople, Point } from '../../lib/mockMapData'
 import { colors } from '../../lib/theme'
+import EventSheet, { SheetState } from '../../components/map/EventSheet'
 
 const TEAL = '#0F7C7A'
 const PAPER = '#F3F5F1'
@@ -88,6 +89,7 @@ export default function MapScreen() {
   const [crowds, setCrowds] = useState<Crowd[]>([])
   const [events, setEvents] = useState<FeedEvent[]>([])
   const [selectedEvent, setSelectedEvent] = useState<FeedEvent | null>(null)
+  const [sheet, setSheet] = useState<SheetState>('closed')
 
   // When the screen opens: ask for location, center the map, load events and heat.
   useEffect(() => {
@@ -143,8 +145,8 @@ export default function MapScreen() {
         style={styles.map}
         initialRegion={initialRegion}
         onPress={(e) => {
-          // Tapping empty map closes the popup (taps on pins are ignored here).
-          if (e.nativeEvent.action !== 'marker-press') setSelectedEvent(null)
+          // Tapping empty map shrinks the sheet to its title bar (taps on pins are ignored here).
+          if (e.nativeEvent.action !== 'marker-press' && sheet === 'half') setSheet('bar')
         }}
       >
         {/* Heat, part 1: a light tint over the whole map */}
@@ -180,12 +182,15 @@ export default function MapScreen() {
           })
         })}
 
-        {/* Event pins: Eventbrite events at their real venues. Tap one to open the popup. */}
+        {/* Event pins: Eventbrite events at their real venues. Tap one to open the event sheet. */}
         {events.map((event) => (
           <Marker
             key={event.id}
             coordinate={{ latitude: event.latitude!, longitude: event.longitude! }}
-            onPress={() => setSelectedEvent(event)}
+            onPress={() => {
+              setSelectedEvent(event)
+              setSheet('half')
+            }}
           />
         ))}
 
@@ -234,27 +239,8 @@ export default function MapScreen() {
         />
       </View>
 
-      {/* Event popup (the half-screen sheet comes in a later step) */}
-      {selectedEvent && (
-        <View style={styles.popup}>
-          <View style={styles.popupTop}>
-            <View style={styles.popupText}>
-              <Text style={styles.popupTitle}>{selectedEvent.title}</Text>
-              <Text style={styles.popupMeta}>
-                {selectedEvent.when}
-                {selectedEvent.where ? ` · ${selectedEvent.where}` : ''}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => setSelectedEvent(null)}
-              hitSlop={12}
-              accessibilityLabel="Close event details"
-            >
-              <Text style={styles.popupClose}>✕</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+      {/* Half-screen event sheet */}
+      <EventSheet event={selectedEvent} state={sheet} onStateChange={setSheet} />
     </View>
   )
 }
@@ -306,22 +292,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   heatLabel: { color: INK, fontSize: 13, fontWeight: '500' },
-
-  popup: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 16,
-    minHeight: 140,
-    backgroundColor: SHEET,
-    borderColor: LINE,
-    borderWidth: 1,
-    borderRadius: 4,
-    padding: 14,
-  },
-  popupTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  popupText: { flexShrink: 1 },
-  popupTitle: { color: INK, fontSize: 18, fontWeight: '600' },
-  popupMeta: { color: MUTED, fontSize: 13, marginTop: 4 },
-  popupClose: { color: MUTED, fontSize: 18 },
 })

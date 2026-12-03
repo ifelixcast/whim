@@ -1,0 +1,164 @@
+// Half-screen event sheet for the map.
+// Three positions: 'half' (a little over half the screen), 'bar' (just the title and Join), 'closed' (off screen).
+// Drag the top (handle + header) up or down to move between them, or tap the handle to toggle.
+// The Eventbrite event page scrolls inside, below the header.
+import { useEffect, useRef } from 'react'
+import { Animated, Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import { WebView } from 'react-native-webview'
+import { FeedEvent } from '../../lib/mockFeedEvents'
+
+export type SheetState = 'half' | 'bar' | 'closed'
+
+const TEAL = '#0F7C7A'
+const SHEET_BG = '#FAFBF8'
+const INK = '#14303A'
+const MUTED = '#4E6670'
+const LINE = '#D5DDD9'
+
+const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.55) // a little over half
+const TOP_HEIGHT = 92 // handle + header, the part still visible as a "bar"
+const TAB_BAR_SPACE = 90 // room for the bottom tab bar (Home, Map, +...), so the sheet sits above it
+
+// How far the sheet is pushed down (0 = fully up).
+const OFFSET: Record<SheetState, number> = {
+  half: 0,
+  bar: SHEET_HEIGHT - TOP_HEIGHT,
+  closed: SHEET_HEIGHT + TAB_BAR_SPACE + 24,
+}
+const ORDER: SheetState[] = ['half', 'bar', 'closed']
+
+type Props = {
+  event: FeedEvent | null
+  state: SheetState
+  onStateChange: (state: SheetState) => void
+}
+
+export default function EventSheet({ event, state, onStateChange }: Props) {
+  const y = useRef(new Animated.Value(OFFSET.closed)).current
+
+  // Refs so the drag handler always sees the latest values.
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const onChangeRef = useRef(onStateChange)
+  onChangeRef.current = onStateChange
+
+  // Slide to the new position whenever the state changes.
+  useEffect(() => {
+    Animated.spring(y, {
+      toValue: OFFSET[state],
+      useNativeDriver: true,
+      damping: 22,
+      stiffness: 200,
+      mass: 0.8,
+    }).start()
+  }, [state, y])
+
+  // Dragging the top part moves the sheet; letting go snaps to the nearest step.
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
+      onPanResponderMove: (_, g) => {
+        const next = Math.min(Math.max(OFFSET[stateRef.current] + g.dy, 0), OFFSET.closed)
+        y.setValue(next)
+      },
+      onPanResponderRelease: (_, g) => {
+        const index = ORDER.indexOf(stateRef.current)
+        let target = stateRef.current
+        if (g.dy > 50 || g.vy > 0.8) target = ORDER[Math.min(index + 1, ORDER.length - 1)]
+        else if (g.dy < -50 || g.vy < -0.8) target = ORDER[Math.max(index - 1, 0)]
+
+        if (target === stateRef.current) {
+          // Not dragged far enough: spring back.
+          Animated.spring(y, { toValue: OFFSET[target], useNativeDriver: true }).start()
+        } else {
+          onChangeRef.current(target)
+        }
+      },
+    })
+  ).current
+
+  if (!event) return null
+
+  return (
+    <Animated.View style={[styles.sheet, { height: SHEET_HEIGHT, transform: [{ translateY: y }] }]}>
+      {/* Top part: drag this to move the sheet */}
+      <View {...pan.panHandlers}>
+        <Pressable
+          onPress={() => onChangeRef.current(stateRef.current === 'half' ? 'bar' : 'half')}
+          style={styles.handleArea}
+          accessibilityRole="button"
+          accessibilityLabel="Expand or collapse event details"
+        >
+          <View style={styles.handle} />
+        </Pressable>
+
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title} numberOfLines={1}>
+              {event.title}
+            </Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              {event.when}
+              {event.where ? ` · ${event.where}` : ''}
+            </Text>
+          </View>
+
+          {/* Join: placeholder for now */}
+          <Pressable
+            onPress={() => {
+              // TODO: save the join once the team decides how outside events are stored.
+            }}
+            style={({ pressed }) => [styles.join, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Join ${event.title}`}
+          >
+            <Text style={styles.joinText}>Join</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* The Eventbrite page, scrolling inside the sheet */}
+      {event.url ? (
+        <WebView source={{ uri: event.url }} style={styles.web} />
+      ) : (
+        <View style={[styles.web, styles.noPage]}>
+          <Text style={styles.meta}>No event page available.</Text>
+        </View>
+      )}
+    </Animated.View>
+  )
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: TAB_BAR_SPACE,
+    backgroundColor: SHEET_BG,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    borderTopWidth: 1,
+    borderColor: LINE,
+    overflow: 'hidden',
+  },
+  handleArea: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: '#B4B2A9' },
+  header: {
+    height: TOP_HEIGHT - 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderColor: LINE,
+  },
+  headerText: { flex: 1 },
+  title: { color: INK, fontSize: 17, fontWeight: '600' },
+  meta: { color: MUTED, fontSize: 13, marginTop: 3 },
+  join: { backgroundColor: TEAL, borderRadius: 4, paddingVertical: 9, paddingHorizontal: 18 },
+  joinText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  pressed: { opacity: 0.85 },
+  web: { flex: 1 },
+  noPage: { alignItems: 'center', justifyContent: 'center' },
+})
