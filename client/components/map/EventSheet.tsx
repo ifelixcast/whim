@@ -15,9 +15,9 @@ const INK = '#14303A'
 const MUTED = '#4E6670'
 const LINE = '#D5DDD9'
 
-const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.55) // a little over half
+export const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.55) // a little over half
+export const TAB_BAR_SPACE = 90 // room for the bottom tab bar (Home, Map, +...), so the sheet sits above it
 const TOP_HEIGHT = 92 // handle + header, the part still visible as a "bar"
-const TAB_BAR_SPACE = 90 // room for the bottom tab bar (Home, Map, +...), so the sheet sits above it
 
 // How far the sheet is pushed down (0 = fully up).
 const OFFSET: Record<SheetState, number> = {

@@ -1,5 +1,6 @@
 // The "you" marker on the map: a friendly, goofy eye that blinks and glances side to side.
 // Built only from Views (no SVG), so it renders reliably inside a map marker.
+// When `landedAt` changes (the eye just hopped somewhere), it does a quick double-blink.
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, StyleSheet, View } from 'react-native'
 
@@ -11,7 +12,9 @@ const BLUSH = '#F0997B'
 const EYE = 26 // eye diameter
 const PUPIL = 12
 
-export default function EyeMarker() {
+type Props = { landedAt?: number }
+
+export default function EyeMarker({ landedAt = 0 }: Props) {
   const blink = useRef(new Animated.Value(1)).current // 1 = open, close to 0 = shut
   const look = useRef(new Animated.Value(0)).current // pupil left/right shift
 
@@ -46,19 +49,28 @@ export default function EyeMarker() {
     }
   }, [blink, look])
 
+  // Double-blink each time the eye lands somewhere new.
+  useEffect(() => {
+    if (!landedAt) return
+    Animated.sequence([
+      Animated.timing(blink, { toValue: 0.08, duration: 80, useNativeDriver: true }),
+      Animated.timing(blink, { toValue: 1, duration: 90, useNativeDriver: true }),
+      Animated.delay(80),
+      Animated.timing(blink, { toValue: 0.08, duration: 80, useNativeDriver: true }),
+      Animated.timing(blink, { toValue: 1, duration: 90, useNativeDriver: true }),
+    ]).start()
+  }, [landedAt, blink])
+
   return (
     <View style={styles.wrap} collapsable={false} accessibilityLabel="Your location">
-      {/* Lashes: four little tilted strokes above the eye */}
       <View style={[styles.lash, { left: 9, top: 9, transform: [{ rotate: '-40deg' }] }]} />
       <View style={[styles.lash, { left: 17, top: 6, transform: [{ rotate: '-12deg' }] }]} />
       <View style={[styles.lash, { left: 25, top: 6, transform: [{ rotate: '12deg' }] }]} />
       <View style={[styles.lash, { left: 33, top: 9, transform: [{ rotate: '40deg' }] }]} />
 
-      {/* Blush cheeks */}
       <View style={[styles.blush, { left: 4 }]} />
       <View style={[styles.blush, { right: 4 }]} />
 
-      {/* The eye: squashes flat to blink */}
       <Animated.View style={[styles.eye, { transform: [{ scaleY: blink }] }]}>
         <Animated.View style={[styles.pupil, { transform: [{ translateX: look }] }]}>
           <View style={styles.sparkleBig} />

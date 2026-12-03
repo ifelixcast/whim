@@ -1,15 +1,19 @@
 // Map tab: Apple map centered on the user, with Eventbrite events as pins,
-// a full-map heat wash, a blinking eye for the user, and a half-screen sheet when a pin is tapped.
+// a full-map heat wash, a blinking eye for the user that hops to the event you tap,
+// and a half-screen sheet with the event's details.
 import * as Location from 'expo-location'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
-import MapView, { Circle, Marker } from 'react-native-maps'
-import EventSheet, { SheetState } from '../../components/map/EventSheet'
+import MapView, { AnimatedRegion, Circle, Marker, MarkerAnimated } from 'react-native-maps'
+import EventSheet, { SHEET_HEIGHT, SheetState, TAB_BAR_SPACE } from '../../components/map/EventSheet'
 import EyeMarker from '../../components/map/EyeMarker'
 import { fetchFeaturedEvents } from '../../lib/eventbrite'
 import { FeedEvent } from '../../lib/mockFeedEvents'
 import { makeMockPeople, Point } from '../../lib/mockMapData'
 import { colors } from '../../lib/theme'
+
+// The animated marker's TypeScript types are stricter than what it accepts at runtime.
+const AnimatedMarker = MarkerAnimated as any
 
 const TEAL = '#0F7C7A'
 const PAPER = '#F3F5F1'
@@ -26,6 +30,10 @@ const DISTANCE_OPTIONS = [1, 5, 10]
 
 // How zoomed in the map is. Smaller = closer in.
 const ZOOM_FACTOR = 0.9
+
+// When you tap an event: how close to zoom in, and how far down the top controls reach.
+const EVENT_ZOOM = 0.012
+const CONTROLS_BOTTOM = 100
 
 // HEAT SETTINGS
 const WASH_OPACITY = 0.0 // light tint over the whole map
@@ -89,6 +97,10 @@ export default function MapScreen() {
   const [events, setEvents] = useState<FeedEvent[]>([])
   const [selectedEvent, setSelectedEvent] = useState<FeedEvent | null>(null)
   const [sheet, setSheet] = useState<SheetState>('closed')
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 })
+  // The eye's position on the map (animatable), and a counter that makes it double-blink when it lands.
+  const [eyeCoord, setEyeCoord] = useState<AnimatedRegion | null>(null)
+  const [eyeLanded, setEyeLanded] = useState(0)
 
   // When the screen opens: ask for location, center the map, load events and heat.
   useEffect(() => {
@@ -107,6 +119,7 @@ export default function MapScreen() {
         longitude: position.coords.longitude,
       }
       setUserLocation(here)
+      setEyeCoord(new AnimatedRegion({ ...here, latitudeDelta: 0, longitudeDelta: 0 }))
       setInitialRegion(regionForRadius(here, miles))
       setCrowds(makeCrowds(makeMockPeople(here))) // FAKE people (see lib/mockMapData.ts)
     }
@@ -126,6 +139,58 @@ export default function MapScreen() {
     }
   }
 
+  // Zoom to an event and place it in the middle of the space above the sheet.
+  function focusEvent(event: FeedEvent) {
+    const { width, height } = mapSize
+    if (!width || !height) return
+    const latitudeDelta = EVENT_ZOOM
+    const longitudeDelta = latitudeDelta / Math.cos((event.latitude! * Math.PI) / 180)
+
+    // The phone screen is taller than it is wide, so the map actually shows more
+    // latitude top-to-bottom than latitudeDelta. This is the real top-to-bottom span.
+    const visibleLatitudeSpan = latitudeDelta * (height / width)
+
+    // Where the sheet's top edge will be, and the middle of the visible map above it.
+    const sheetTop = height - TAB_BAR_SPACE - SHEET_HEIGHT
+    const targetY = (CONTROLS_BOTTOM + sheetTop) / 2
+
+    // Shift the map's center down so the event appears at targetY instead of the screen's middle.
+    const pixelsAboveCenter = height / 2 - targetY
+    const latitudeShift = (pixelsAboveCenter / height) * visibleLatitudeSpan
+
+    mapRef.current?.animateToRegion(
+      {
+        latitude: event.latitude! - latitudeShift,
+        longitude: event.longitude!,
+        latitudeDelta,
+        longitudeDelta,
+      },
+      450
+    )
+  }
+
+  // Glide the eye to a spot on the map, then double-blink when it lands.
+  function moveEye(to: Point) {
+    if (!eyeCoord) return
+    eyeCoord
+      .timing({
+        latitude: to.latitude,
+        longitude: to.longitude,
+        latitudeDelta: 0,
+        longitudeDelta: 0,
+        duration: 550,
+        useNativeDriver: false,
+        toValue: 0,
+      } as any)
+      .start(() => setEyeLanded((count) => count + 1))
+  }
+
+  // When the sheet fully closes, send the eye back home to your real location.
+  useEffect(() => {
+    if (sheet === 'closed' && userLocation) moveEye(userLocation)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet])
+
   // Show a spinner until we know where to center.
   if (!initialRegion) {
     return (
@@ -143,6 +208,7 @@ export default function MapScreen() {
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
+        onLayout={(e) => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         onPress={(e) => {
           // Tapping empty map shrinks the sheet to its title bar (taps on pins are ignored here).
           if (e.nativeEvent.action !== 'marker-press' && sheet === 'half') setSheet('bar')
@@ -192,6 +258,8 @@ export default function MapScreen() {
               onPress={() => {
                 setSelectedEvent(event)
                 setSheet('half')
+                focusEvent(event)
+                moveEye({ latitude: event.latitude!, longitude: event.longitude! })
               }}
               accessibilityLabel={event.title}
             >
@@ -200,11 +268,24 @@ export default function MapScreen() {
           )
         })}
 
-        {/* You: the blinking eye. tracksViewChanges keeps its animation running on the map. */}
-        {userLocation && (
-          <Marker key="you" coordinate={userLocation} anchor={{ x: 0.5, y: 0.55 }} tracksViewChanges>
-            <EyeMarker />
+        {/* Your real location: a small teal dot, shown while the eye is off visiting an event. */}
+        {userLocation && sheet !== 'closed' && (
+          <Marker key="home" coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={styles.homeDot} />
           </Marker>
+        )}
+
+        {/* You: the blinking eye. It glides to the event you tap and back home when you close it. */}
+        {eyeCoord && (
+          <AnimatedMarker
+            key="you"
+            coordinate={eyeCoord}
+            anchor={{ x: 0.5, y: 0.55 }}
+            tracksViewChanges
+            zIndex={10}
+          >
+            <EyeMarker landedAt={eyeLanded} />
+          </AnimatedMarker>
         )}
       </MapView>
 
@@ -257,6 +338,14 @@ const styles = StyleSheet.create({
     borderColor: CREAM,
   },
   ovalSelected: { width: 44, height: 27 },
+  homeDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: TEAL,
+    borderWidth: 2,
+    borderColor: CREAM,
+  },
 
   distancePicker: {
     position: 'absolute',
