@@ -1,10 +1,11 @@
 // Home tab: lists open events that haven't expired yet, and lets you join them.
+import { useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
-import { useFocusEffect } from 'expo-router'
-import { supabase } from '../../lib/supabase'
-import { useAuth } from '../../context/AuthContext'
 import { BuddyStatus, Event } from '../../../shared/types'
+import EventCarousel from '../../components/EventCarousel'
+import { useAuth } from '../../context/AuthContext'
+import { supabase } from '../../lib/supabase'
 import { colors, space } from '../../lib/theme'
 
 // An event as the feed loads it: with the host's name and everyone's join status attached.
@@ -119,6 +120,7 @@ export default function Feed() {
       data={events}
       keyExtractor={(item) => String(item.id)}
       renderItem={renderItem}
+      ListFooterComponent={<EventCarousel />}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
       ListEmptyComponent={
         refreshing ? undefined : <Text style={styles.empty}>Nothing happening nearby yet. Start one with the + button.</Text>
