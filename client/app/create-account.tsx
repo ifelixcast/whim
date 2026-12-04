@@ -1,15 +1,13 @@
 // Create account screen: where new users register (opened from "Create account" on Sign in).
-// After a successful sign-up the tags popup opens (see needsTags in AuthContext).
+// After a successful sign-up the app opens the interests screen (see needsOnboarding in AuthContext).
 import { useState } from 'react'
 import { Pressable, Text, TextInput } from 'react-native'
 import { Link } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { brand } from '../lib/theme'
-import { useAuth } from '../context/AuthContext'
 import AuthLayout, { authStyles as styles } from '../components/AuthLayout'
 
 export default function CreateAccount() {
-  const { setNeedsTags } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -25,19 +23,16 @@ export default function CreateAccount() {
 
     setMessage('')
     setBusy(true)
-    // Flag set before signing up so the tags popup opens as soon as the session arrives.
-    setNeedsTags(true)
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
     setBusy(false)
 
-    if (error || !data.session) setNeedsTags(false)
     if (error) {
       setMessage(error.message)
     } else if (!data.session) {
       // Email confirmation is on in Supabase: there's no session until they confirm.
       setMessage('Check your email to confirm your address, then sign in.')
     }
-    // With a session, AuthContext switches to the tabs and the tags popup opens.
+    // With a session, AuthContext moves on and the interests screen opens.
   }
 
   return (
