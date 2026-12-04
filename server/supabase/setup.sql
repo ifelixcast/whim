@@ -35,21 +35,24 @@ select
 from public.profiles p;
 
 ------------------------------------------------------------
--- 2b. Sidequest leaderboard (rank by number of events joined)
+-- 2b. Sidequest leaderboard
+--     sidequests = activities attended + activities hosted, i.e. the "Activities" and
+--     "Hosted" numbers on the profile page (both come from profile_stats above).
+--     Only people with at least one sidequest are ranked.
 ------------------------------------------------------------
 create or replace view public.sidequest_leaderboard
 with (security_invoker = true) as
 select
-  b.profile_id,
+  p.id as profile_id,
   p.username,
   p.name,
-  count(*) as sidequests_went_on,
+  (s.events_attended + s.events_hosted) as sidequests_went_on,
   row_number() over (
-    order by count(*) desc, b.profile_id
+    order by (s.events_attended + s.events_hosted) desc, p.id
   ) as rank
-from public.event_buddies b
-join public.profiles p on p.id = b.profile_id
-group by b.profile_id, p.username, p.name;
+from public.profiles p
+join public.profile_stats s on s.id = p.id
+where (s.events_attended + s.events_hosted) > 0;
 
 ------------------------------------------------------------
 -- 3. Row Level Security policies (first pass)
@@ -122,26 +125,27 @@ alter table public.profiles add column if not exists interests text[] not null d
 alter table public.profiles add column if not exists onboarding_completed boolean not null default false;
 
 ------------------------------------------------------------
--- 5. Leaderboard/ranking
+-- 5. Profile photos: an avatar_url column plus a public
+--    "avatars" storage bucket. Each user can only write files
+--    inside a folder named after their own id (avatars/<id>/...).
 ------------------------------------------------------------
-create or replace view public.sidequest_leaderboard
-with (security_invoker = true) as 
-select
-  b.profile_id,
-  count(*) as sidequests_attended
-  row_number() over (
-    order by count(*) desc, b.profile_id
-  ) as rank
-from public.event_buddies b
-join public.events e on e.id = b.event_id
-where e.status = "completed"
-group by b.profile_id;
-select 
-  l.profile_id,
-  l.rank,
-  l.sidequests_went_on,
-  p.username,
-  p.name
-from public.sidequest_leaderboard l
-join public.profiles p on p.id = l.profile_id
-order by l.rank
+alter table public.profiles add column if not exists avatar_url text;
+
+insert into storage.buckets (id, name, public)
+values ('avatars', 'avatars', true)
+on conflict (id) do nothing;
+
+create policy "users upload own avatar" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "users replace own avatar" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "users delete own avatar" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+------------------------------------------------------------
+-- 6. Phone number, edited on the Edit profile screen.
+------------------------------------------------------------
+alter table public.profiles add column if not exists phone text;

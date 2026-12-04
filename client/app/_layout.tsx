@@ -2,6 +2,7 @@
 // It loads fonts, keeps the splash screen up while the app starts, and decides which
 // screens you can reach depending on whether you're logged in.
 import { Stack } from 'expo-router'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import * as SplashScreen from 'expo-splash-screen'
 import {
   BricolageGrotesque_400Regular,
@@ -11,7 +12,12 @@ import {
   useFonts,
 } from '@expo-google-fonts/bricolage-grotesque'
 import { IntelOneMono_400Regular, IntelOneMono_700Bold } from '@expo-google-fonts/intel-one-mono'
-import { Inter_700Bold } from '@expo-google-fonts/inter'
+import { Fraunces_700Bold } from '@expo-google-fonts/fraunces'
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter'
+import { Jost_700Bold } from '@expo-google-fonts/jost'
+import { SpaceMono_400Regular, SpaceMono_700Bold } from '@expo-google-fonts/space-mono'
+import { Gaegu_700Bold } from '@expo-google-fonts/gaegu'
+import { DMSerifDisplay_400Regular } from '@expo-google-fonts/dm-serif-display'
 import { AuthProvider, useAuth } from '../context/AuthContext'
 import Splash from '../components/Splash'
 
@@ -31,7 +37,17 @@ function RootNavigator() {
     BricolageGrotesque_700Bold,
     IntelOneMono_400Regular,
     IntelOneMono_700Bold,
+    Fraunces_700Bold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
     Inter_700Bold,
+    Jost_700Bold,
+    SpaceMono_400Regular,
+    SpaceMono_700Bold,
+    // Scrapbook text styles.
+    Gaegu_700Bold,
+    DMSerifDisplay_400Regular,
   })
 
   // Still starting up: show the splash, then hide the native one once ours has drawn.
@@ -47,10 +63,31 @@ function RootNavigator() {
         <Stack.Screen name="select-interests" options={{ gestureEnabled: false }} />
       </Stack.Protected>
 
-      {/* Logged in and onboarded: the tab screens in app/(tabs), plus Edit profile opened on top of them. */}
+      {/* Logged in and onboarded: the tab screens in app/(tabs), plus Edit profile, its interest
+          picker, and the leaderboard (app/profile) opened on top of them. They draw their own header. */}
       <Stack.Protected guard={!!session && !needsOnboarding}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: 'Edit profile', headerBackTitle: 'Back' }} />
+        <Stack.Screen name="profile/edit" />
+        <Stack.Screen name="profile/interests" />
+        <Stack.Screen name="profile/leaderboard" />
+        {/* New whim: opened by the orange + in the tab bar, slides up as a modal. */}
+        <Stack.Screen name="create" options={{ presentation: 'modal' }} />
+        {/* Scrapbook: the list of pages (opened from the You tab), and the page editor. */}
+        <Stack.Screen
+          name="scrapbook/index"
+          options={{ headerShown: true, title: 'Scrapbook', headerBackTitle: 'Back', headerShadowVisible: false }}
+        />
+        <Stack.Screen
+          name="scrapbook/[eventId]"
+          options={{
+            headerShown: true,
+            title: 'Your page',
+            headerBackTitle: 'Scrapbook',
+            headerShadowVisible: false,
+            // Turns off iOS swipe-back on this screen, so it can't steal drags on the page.
+            gestureEnabled: false,
+          }}
+        />
       </Stack.Protected>
 
       {/* Logged out: only the sign-in screen */}
@@ -62,10 +99,13 @@ function RootNavigator() {
 }
 
 // AuthProvider must wrap the navigator so useAuth() works on every screen.
+// GestureHandlerRootView lets react-native-gesture-handler work anywhere in the app (scrapbook pages use it).
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <RootNavigator />
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+    </GestureHandlerRootView>
   )
 }

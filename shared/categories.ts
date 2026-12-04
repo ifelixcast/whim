@@ -16,4 +16,7 @@ export const CATEGORIES = [
   'Volunteering',
   'Wellness',
   'Tech',
+  'Photography',
+  'Dancing',
+  'Shopping',
 ] as const

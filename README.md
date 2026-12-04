@@ -1,13 +1,48 @@
 # Whim!
 
 Whim! : Spontaneous activities others can join at the moment
-Stack: Expo (React Native) + TypeScript + Expo Router, with Supabase for auth and the database.
+
+### Run it
+
+First time only, after cloning:
+
+1. Install the packages:
+
+   ```bash
+   npm install
+   ```
+
+2. Create your `.env` file from the template:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Open `.env` and fill in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+   Ask a teammate for the values, or copy them from Supabase → Project Settings → API.
+   `.env` is not in git on purpose, so every teammate needs their own copy.
+
+Then start the app (`-c` clears the cache, which you need after creating or editing `.env`):
+
+```bash
+npx expo start -c
+```
+Scan the QR code with Expo Go. Sign up, post an activity with the + button, and check that it shows up on the Home tab.
+
+**Note** Supabase Auth requires email confirmation by default, so after signing up you'll
+get an email before you can sign in. For development you can turn this off under
+Authentication → Providers → Email.
+
+**Stack:** Expo (React Native) + TypeScript + Expo Router, with Supabase for auth and the database.
 
 The skeleton covers the core loop: **sign up / sign in → post an event → see open events → join one → see your profile and counts.**
 Everything else (map, radius, places, reviews, notifications, badges, verification) is left to build on top.
 
 ---
 
+## Project structure
+
+```text
 whim/
 ├── client/                    # the Expo app (runs on the phone)
 │   ├── app/                   # Expo Router screens (set as the router root in app.json)
@@ -50,18 +85,6 @@ Run `server/supabase/setup.sql` in the Supabase SQL editor. It does four things:
 Before running it, check that the names in the SQL match tables. It assumes
 `profiles`, `places`, `events`, `event_buddies`, `reviews`, with every person column named
 `profile_id`. If your reviews table is still called `review`, rename it or edit the SQL.
-
-### Run it
-
-```bash
-npx expo start
-```
-
-Scan the QR code with Expo Go. Sign up, post an event, and check that it shows up on the Nearby tab.
-
-**Note** Supabase Auth requires email confirmation by default, so after signing up you'll
-get an email before you can sign in. For development you can turn this off under
-Authentication → Providers → Email.
 
 ---
 
