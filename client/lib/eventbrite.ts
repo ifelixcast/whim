@@ -30,6 +30,8 @@ async function fetchOne(id: string, index: number): Promise<FeedEvent | null> {
     where: event.venue?.name ?? 'Online',
     imageUrl: event.logo?.original?.url ?? event.logo?.url ?? undefined,
     url: event.url,
+    latitude: event.venue?.latitude ? Number(event.venue.latitude) : undefined,
+    longitude: event.venue?.longitude ? Number(event.venue.longitude) : undefined,
     color: FALLBACK_COLORS[index % FALLBACK_COLORS.length],
   }
 }
