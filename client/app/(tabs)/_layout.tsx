@@ -1,12 +1,19 @@
 // Tabs layout: every screen in this (tabs) folder shows the bottom tab bar.
 // The parentheses mean the folder name isn't part of the URL (/profile, not /(tabs)/profile).
 import { Tabs } from 'expo-router'
+import { StyleSheet } from 'react-native'
 import NavBar from '../../components/NavBar'
 
 export default function TabsLayout() {
   return (
     // NavBar draws the custom bar; `name` matches the file name, `title` is the tab label.
-    <Tabs tabBar={(props) => <NavBar {...props} />}>
+    <Tabs
+      tabBar={(props) => {
+        const focused = props.descriptors[props.state.routes[props.state.index].key]
+        const hidden = StyleSheet.flatten(focused?.options.tabBarStyle)?.display === 'none'
+        return hidden ? null : <NavBar {...props} />
+      }}
+    >
       {/* Order matches the Figma tab bar: Home, Map, +, Inbox, You.
           "create-activity" is the orange + button, so its title only shows in that screen's top bar.
           "profile" draws its own green header, so the default top bar is hidden there. */}
