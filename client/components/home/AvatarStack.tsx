@@ -2,7 +2,8 @@
 import { Image } from 'expo-image'
 import { StyleSheet, Text, View } from 'react-native'
 import { Person } from '../../lib/mockHomeData'
-import { homeColors, homeFonts } from '../../lib/theme'
+import { homeFonts } from '../../lib/theme'
+import { themed } from './useHomeTheme'
 
 type Props = {
   people: Person[]
@@ -11,11 +12,12 @@ type Props = {
   ring?: string // border color, so the photos stand out from what's behind them
 }
 
-export default function AvatarStack({ people, size = 28, max = 4, ring = homeColors.paper }: Props) {
+export default function AvatarStack({ people, size = 28, max = 4, ring }: Props) {
+  const { styles, c } = useStyles()
   const shown = people.slice(0, max)
   const extra = people.length - shown.length
   const overlap = Math.round(size * 0.32)
-  const circle = { width: size, height: size, borderRadius: size / 2, borderColor: ring }
+  const circle = { width: size, height: size, borderRadius: size / 2, borderColor: ring ?? c.paper }
 
   return (
     <View style={styles.row}>
@@ -37,9 +39,11 @@ export default function AvatarStack({ people, size = 28, max = 4, ring = homeCol
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((c) =>
+  StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { borderWidth: 2, backgroundColor: homeColors.mint },
-  more: { alignItems: 'center', justifyContent: 'center', backgroundColor: homeColors.deepTeal },
-  moreText: { color: homeColors.butter, fontFamily: homeFonts.display },
+  avatar: { borderWidth: 2, backgroundColor: c.sage },
+  more: { alignItems: 'center', justifyContent: 'center', backgroundColor: c.brown },
+  moreText: { color: c.brownText, fontFamily: homeFonts.display },
 })
+)

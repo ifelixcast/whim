@@ -1,4 +1,4 @@
-// FAKE social data for the Home tab demo: highlight stories, people, squads and the live ticker.
+// FAKE social data for the Home tab demo: highlight stories, people and squads.
 // Photos are bundled in client/assets/images/home (Unsplash photos and randomuser.me portraits),
 // so the demo works without loading them over the network.
 // Replace with real data once squads and highlights are stored in Supabase.
@@ -176,13 +176,3 @@ export const SQUADS: Squad[] = [
 ]
 
 export const SQUAD_MOODS = ['All', 'Sports', 'Food', 'Coffee', 'Music', 'Outdoors', 'Study']
-
-// ---- Header ticker ----
-export const TICKER = [
-  'Mei just joined a ramen run',
-  'Jordan needs 2 more for pickup hoops',
-  '38 squads formed this week',
-  '3 people are heading to jazz night',
-  'Sofia started a whim: coffee + co-working',
-  '126 people looking for a crew',
-]

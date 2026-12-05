@@ -2,16 +2,17 @@
 // Sections: what + description + category, a polaroid cover photo, the backdrop behind this screen,
 // when / where / spots / who can see it / approval, and a "Post whim" bar pinned to the bottom.
 // Saves one row in the "events" table (extra columns: server/supabase/create_event.sql).
+// Opened with ?eventId=<id> (tapping your own whim on Home), it loads that whim and saves your edits to it instead.
 import { ComponentRef, useEffect, useRef, useState } from 'react'
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { BlurTargetView, BlurView } from 'expo-blur'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import * as Location from 'expo-location'
-import { router, useNavigation, usePreventRemove } from 'expo-router'
+import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CATEGORIES } from '../../shared/categories'
-import { EventBackdrop, EventVisibility } from '../../shared/types'
+import { Event, EventBackdrop, EventVisibility } from '../../shared/types'
 import Backdrop, { BACKDROPS, DARK_BACKDROPS } from '../components/Backdrop'
 import Frosted from '../components/Frosted'
 import TimeButton from '../components/TimeButton'
@@ -48,11 +49,40 @@ function todayAt(hour: number) {
   return date
 }
 
-// Picked times are today; one that's already passed means tomorrow.
-function nextOccurrence(time: Date) {
-  const date = new Date(time)
-  if (date.getTime() < Date.now()) date.setDate(date.getDate() + 1)
+// Midnight at the start of a date's day, and the same day a number of days later.
+function startOfDay(date: Date) {
+  const day = new Date(date)
+  day.setHours(0, 0, 0, 0)
+  return day
+}
+function addDays(date: Date, days: number) {
+  const next = new Date(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+// A day plus the hours and minutes of a picked time.
+function onDay(day: Date, time: Date) {
+  const date = new Date(day)
+  date.setHours(time.getHours(), time.getMinutes(), 0, 0)
   return date
+}
+
+// "Today", "Tomorrow", then "Sat 12".
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+function dayLabel(day: Date) {
+  const diff = Math.round((day.getTime() - startOfDay(new Date()).getTime()) / 86_400_000)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Tomorrow'
+  return `${WEEKDAYS[day.getDay()]} ${day.getDate()}`
+}
+
+// How many days ahead "Pick time" offers.
+const DAYS_AHEAD = 14
+
+// The "when" part of the form as text, to tell whether it changed while editing.
+function timeKey(when: When, pickMode: PickMode, day: Date, start: Date, end: Date) {
+  return JSON.stringify([when, pickMode, day.getTime(), start.getHours(), start.getMinutes(), end.getHours(), end.getMinutes()])
 }
 
 // A short name for where you are, like "Snell Library" or "Huntington Ave".
@@ -77,6 +107,9 @@ export default function CreateWhim() {
   const userId = session?.user.id
   const insets = useSafeAreaInsets()
   const navigation = useNavigation()
+  // Set when editing one of your whims.
+  const { eventId } = useLocalSearchParams<{ eventId?: string }>()
+  const editingId = eventId ? Number(eventId) : null
   // The content the frosted panels blur on Android.
   const blurTarget = useRef<ComponentRef<typeof View>>(null)
 
@@ -88,9 +121,16 @@ export default function CreateWhim() {
   const [cover, setCover] = useState<ImagePicker.ImagePickerAsset | null>(null)
   const [backdrop, setBackdrop] = useState<EventBackdrop>('meadow')
   const [backdropPhoto, setBackdropPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null)
+  // Photos already saved on the whim you're editing (kept unless you change or remove them).
+  const [savedCoverUrl, setSavedCoverUrl] = useState<string | null>(null)
+  const [savedBackdropUrl, setSavedBackdropUrl] = useState<string | null>(null)
+  const coverUri = cover?.uri ?? savedCoverUrl
+  const backdropUri = backdropPhoto?.uri ?? savedBackdropUrl
   // 3. When
   const [when, setWhen] = useState<When>('now')
   const [pickMode, setPickMode] = useState<PickMode>('exact')
+  // The day it happens (midnight); "Pick time" offers today and the next two weeks.
+  const [day, setDay] = useState(() => startOfDay(new Date()))
   const [startTime, setStartTime] = useState(() => todayAt(18))
   const [endTime, setEndTime] = useState(() => todayAt(20))
   // 4. Where: what's typed, plus coordinates when they came from "Use where I am".
@@ -106,14 +146,80 @@ export default function CreateWhim() {
 
   const [busy, setBusy] = useState(false)
   const [posted, setPosted] = useState(false)
+  // Editing: the whim as it was loaded, and the form as it looked right after loading.
+  const [original, setOriginal] = useState<Event | null>(null)
+  const [loadedForm, setLoadedForm] = useState<string | null>(null)
 
   const dark = DARK_BACKDROPS.includes(backdrop)
-  const canPost = title.trim().length > 0 && !busy
-  const dirty = !!(title || description || cover || place || backdropPhoto)
+  const canPost = title.trim().length > 0 && !busy && (!editingId || !!original)
+  // Everything on the form, to tell whether you changed anything since it loaded.
+  const formSnapshot = JSON.stringify([
+    title, description, category, coverUri, backdrop, backdropUri, place, spots, noLimit, visibility, requiresApproval,
+  ])
+  const timeSnapshot = timeKey(when, pickMode, day, startTime, endTime)
+  const dirty = editingId
+    ? loadedForm !== null && loadedForm !== formSnapshot + timeSnapshot
+    : !!(title || description || cover || place || backdropPhoto)
+
+  // Editing: load the whim and fill in the form with it.
+  useEffect(() => {
+    if (!editingId || !userId) return
+    let cancelled = false
+    ;(async () => {
+      const { data, error } = await supabase.from('events').select('*').eq('id', editingId).eq('profile_id', userId).single()
+      if (cancelled) return
+      if (error || !data) {
+        Alert.alert('Could not load your whim', error?.message ?? 'It may have been deleted.')
+        return router.back()
+      }
+      const event = data as Event
+      const startsAt = new Date(event.starts_at)
+      const expiresAt = new Date(event.expires_at)
+      setTitle(event.title)
+      setDescription(event.description ?? '')
+      setCategory(event.category)
+      setSavedCoverUrl(event.cover_url)
+      setBackdrop(event.backdrop)
+      setSavedBackdropUrl(event.backdrop_url)
+      // Times show as "Pick time"; they're only saved again if you change them (see save()).
+      setWhen('pick')
+      setPickMode(startsAt.getTime() === expiresAt.getTime() ? 'exact' : 'frame')
+      setDay(startOfDay(startsAt))
+      setStartTime(startsAt)
+      setEndTime(expiresAt)
+      setPlace(event.location_name ?? '')
+      setCoords(event.lat != null && event.lng != null ? { latitude: event.lat, longitude: event.lng } : null)
+      setNoLimit(event.max_participants == null)
+      setSpots(event.max_participants ?? SPOTS.start)
+      setVisibility(event.visibility)
+      setRequiresApproval(event.requires_approval)
+      setOriginal(event)
+      // The same snapshot as formSnapshot + timeSnapshot, built from the loaded values.
+      const pick: PickMode = startsAt.getTime() === expiresAt.getTime() ? 'exact' : 'frame'
+      setLoadedForm(
+        JSON.stringify([
+          event.title,
+          event.description ?? '',
+          event.category,
+          event.cover_url,
+          event.backdrop,
+          event.backdrop_url,
+          event.location_name ?? '',
+          event.max_participants ?? SPOTS.start,
+          event.max_participants == null,
+          event.visibility,
+          event.requires_approval,
+        ]) + timeKey('pick', pick, startOfDay(startsAt), startsAt, expiresAt)
+      )
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [editingId, userId])
 
   // Ask before throwing away a half-filled form (Close button or swipe down).
   usePreventRemove(dirty && !posted, ({ data }) => {
-    Alert.alert('Discard this whim?', 'What you’ve filled in will be lost.', [
+    Alert.alert(editingId ? 'Discard your changes?' : 'Discard this whim?', 'What you’ve filled in will be lost.', [
       { text: 'Keep editing', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
     ])
@@ -156,10 +262,17 @@ export default function CreateWhim() {
 
   // The pencil: change the cover, or remove it if there is one.
   function editCover() {
-    if (!cover) return chooseCover()
+    if (!coverUri) return chooseCover()
     Alert.alert('Cover photo', undefined, [
       { text: 'Change photo', onPress: chooseCover },
-      { text: 'Remove photo', style: 'destructive', onPress: () => setCover(null) },
+      {
+        text: 'Remove photo',
+        style: 'destructive',
+        onPress: () => {
+          setCover(null)
+          setSavedCoverUrl(null)
+        },
+      },
       { text: 'Cancel', style: 'cancel' },
     ])
   }
@@ -180,25 +293,39 @@ export default function CreateWhim() {
     setCoords({ latitude: here.latitude, longitude: here.longitude })
   }
 
+  // The days "Pick time" offers: today and the next two weeks, plus the picked day if it's earlier
+  // (editing a whim that started yesterday and is still open).
+  const today = startOfDay(new Date())
+  const dayOptions = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(today, i))
+  if (day < today) dayOptions.unshift(day)
+
   // When it starts and when it stops taking people (events.starts_at / expires_at).
   function times(): { startsAt: Date; expiresAt: Date } | string {
     if (when !== 'pick') {
       const startsAt = new Date(Date.now() + (when === 'now' ? 0 : Number(when)) * 60000)
       return { startsAt, expiresAt: new Date(startsAt.getTime() + DEFAULT_OPEN_MINUTES * 60000) }
     }
-    const startsAt = nextOccurrence(startTime)
+    // Both times are on the picked day.
+    const startsAt = onDay(day, startTime)
     // Exact time: people can join until it starts.
-    if (pickMode === 'exact') return { startsAt, expiresAt: startsAt }
-    // Time frame: open from start to end, on the same day.
-    const expiresAt = new Date(startsAt)
-    expiresAt.setHours(endTime.getHours(), endTime.getMinutes(), 0, 0)
+    if (pickMode === 'exact') {
+      if (startsAt.getTime() < Date.now()) return 'That time has already passed. Pick a later time or another day.'
+      return { startsAt, expiresAt: startsAt }
+    }
+    // Time frame: open from start to end on that day. A frame that already started is fine while its end is ahead.
+    const expiresAt = onDay(day, endTime)
     if (expiresAt <= startsAt) return 'The end time needs to be after the start time.'
+    if (expiresAt.getTime() < Date.now()) return 'That time frame has already ended. Pick a later time or another day.'
     return { startsAt, expiresAt }
   }
 
   async function post() {
     if (!userId || !canPost) return
-    const span = times()
+    // Editing and the time wasn't touched: keep the whim's original times (a started whim stays today).
+    const keepTimes = original && loadedForm?.endsWith(timeSnapshot)
+    const span = keepTimes
+      ? { startsAt: new Date(original.starts_at), expiresAt: new Date(original.expires_at) }
+      : times()
     if (typeof span === 'string') return Alert.alert('Check the time', span)
 
     setBusy(true)
@@ -210,12 +337,12 @@ export default function CreateWhim() {
         if (found) location = { latitude: found.latitude, longitude: found.longitude }
       }
 
-      // Photos go up first so their URLs can be saved on the event.
-      const coverUrl = cover ? await uploadPhoto(cover, userId, 'cover') : null
-      const backdropUrl = backdrop === 'photo' && backdropPhoto ? await uploadPhoto(backdropPhoto, userId, 'backdrop') : null
+      // New photos go up first so their URLs can be saved on the event; saved ones are kept.
+      const coverUrl = cover ? await uploadPhoto(cover, userId, 'cover') : savedCoverUrl
+      const backdropUrl =
+        backdrop !== 'photo' ? null : backdropPhoto ? await uploadPhoto(backdropPhoto, userId, 'backdrop') : savedBackdropUrl
 
-      const { error } = await supabase.from('events').insert({
-        profile_id: userId,
+      const fields = {
         title: title.trim(),
         description: description.trim() || null,
         category,
@@ -230,22 +357,25 @@ export default function CreateWhim() {
         cover_url: coverUrl,
         backdrop: backdropUrl ? 'photo' : backdrop === 'photo' ? 'meadow' : backdrop,
         backdrop_url: backdropUrl,
-      })
+      }
+      const { error } = editingId
+        ? await supabase.from('events').update(fields).eq('id', editingId).eq('profile_id', userId)
+        : await supabase.from('events').insert({ ...fields, profile_id: userId })
       if (error) throw error
 
-      // Posted: close this and land on Home, which reloads its feed when it comes into view.
+      // Saved: close this and land on Home, which reloads its feed when it comes into view.
       setPosted(true)
       setTimeout(() => router.dismissTo('/'), 0)
     } catch (error) {
       setBusy(false)
-      Alert.alert('Could not post your whim', (error as Error).message)
+      Alert.alert(editingId ? 'Could not save your whim' : 'Could not post your whim', (error as Error).message)
     }
   }
 
   return (
     <View style={styles.screen}>
       <BlurTargetView ref={blurTarget} style={styles.screen}>
-        <Backdrop backdrop={backdrop} photoUri={backdropPhoto?.uri} />
+        <Backdrop backdrop={backdrop} photoUri={backdropUri ?? undefined} />
         <ScrollView
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 52, paddingBottom: 140 + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
@@ -259,7 +389,7 @@ export default function CreateWhim() {
               </Frosted>
             </Pressable>
             <Text style={[styles.title, dark && styles.titleOnDark]} accessibilityRole="header">
-              New whim
+              {editingId ? 'Edit whim' : 'New whim'}
             </Text>
           </View>
 
@@ -322,11 +452,11 @@ export default function CreateWhim() {
               <Pressable
                 onPress={chooseCover}
                 accessibilityRole="button"
-                accessibilityLabel={cover ? 'Change cover photo' : 'Add a cover photo'}
-                style={[styles.cover, !cover && styles.coverEmpty]}
+                accessibilityLabel={coverUri ? 'Change cover photo' : 'Add a cover photo'}
+                style={[styles.cover, !coverUri && styles.coverEmpty]}
               >
-                {cover ? (
-                  <Image source={{ uri: cover.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                {coverUri ? (
+                  <Image source={{ uri: coverUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 ) : (
                   <>
                     <Image source={require('../assets/images/icons/camera.svg')} tintColor={c.secondary} style={styles.cameraIcon} />
@@ -348,7 +478,7 @@ export default function CreateWhim() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.swatches} accessibilityRole="radiogroup">
               {BACKDROPS.map(({ key, label }) => {
                 const on = backdrop === key
-                const emptyPhoto = key === 'photo' && !backdropPhoto
+                const emptyPhoto = key === 'photo' && !backdropUri
                 return (
                   <Pressable
                     key={key}
@@ -363,7 +493,7 @@ export default function CreateWhim() {
                         {emptyPhoto ? (
                           <Image source={require('../assets/images/icons/plus.svg')} style={styles.icon20} />
                         ) : (
-                          <Backdrop backdrop={key} photoUri={backdropPhoto?.uri} blurRadius={0} />
+                          <Backdrop backdrop={key} photoUri={backdropUri ?? undefined} blurRadius={0} />
                         )}
                       </View>
                     </View>
@@ -401,6 +531,28 @@ export default function CreateWhim() {
 
               {when === 'pick' ? (
                 <View style={styles.pickCard}>
+                  {/* Day: today and the next two weeks (plus the whim's own day when editing an older one). */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.days}
+                    accessibilityRole="radiogroup"
+                  >
+                    {dayOptions.map((option) => {
+                      const on = option.getTime() === day.getTime()
+                      return (
+                        <Pressable
+                          key={option.getTime()}
+                          onPress={() => setDay(option)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: on }}
+                          style={[styles.dayChip, on && styles.dayChipOn]}
+                        >
+                          <Text style={[styles.dayText, on && styles.dayTextOn]}>{dayLabel(option)}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </ScrollView>
                   <View style={styles.toggle} accessibilityRole="radiogroup">
                     {(['exact', 'frame'] as PickMode[]).map((mode) => {
                       const on = pickMode === mode
@@ -564,7 +716,7 @@ export default function CreateWhim() {
           accessibilityHint={title.trim() ? undefined : 'Add what the whim is first'}
           style={({ pressed }) => [styles.postButton, !canPost && styles.disabled, pressed && styles.pressed]}
         >
-          <Text style={styles.postText}>{busy ? 'Posting…' : 'Post whim'}</Text>
+          <Text style={styles.postText}>{editingId ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Posting…' : 'Post whim'}</Text>
         </Pressable>
       </BlurView>
     </View>
@@ -707,6 +859,20 @@ const styles = StyleSheet.create({
   },
   toggleText: { fontFamily: fonts.interSemiBold, fontSize: 14, color: c.muted },
   toggleTextOn: { color: c.ink },
+  days: { gap: 6 },
+  dayChip: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.field,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayChipOn: { backgroundColor: c.green, borderColor: c.green },
+  dayText: { fontFamily: fonts.interSemiBold, fontSize: 14, color: c.secondary },
+  dayTextOn: { color: '#FFFFFF' },
   timeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   timeLabel: { width: 52, lineHeight: 50, fontFamily: fonts.interSemiBold, fontSize: 15, color: c.secondary },
   hint: { fontFamily: fonts.interRegular, fontSize: 13, color: c.muted },
