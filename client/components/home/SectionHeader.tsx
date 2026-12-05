@@ -1,44 +1,30 @@
-// Title + subtitle above each Home section. `stop` is the section's number on the side dial
-// ("02 — NOW"), so the page and the dial read as one thing.
+// Title above each Home section, with an optional badge after it (e.g. a LIVE dot).
 import { ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { homeColors, homeFonts } from '../../lib/theme'
+import { homeFonts } from '../../lib/theme'
+import { themed } from './useHomeTheme'
 
 export const HOME_PAD = 16 // side padding for everything in the Home content column
+export const SQUARE = 0.56 // square carousel cards (Happening now, Big plans): this share of the screen width
 
 type Props = {
   title: string
-  subtitle?: string
-  stop?: { number: number; label: string }
-  badge?: ReactNode // shown right after the title (e.g. a LIVE dot)
+  badge?: ReactNode // shown right after the title
 }
 
-export default function SectionHeader({ title, subtitle, stop, badge }: Props) {
+export default function SectionHeader({ title, badge }: Props) {
+  const { styles } = useStyles()
   return (
     <View style={styles.wrap}>
-      {stop ? (
-        <View style={styles.stopRow}>
-          <Text style={styles.stopNumber}>{String(stop.number).padStart(2, '0')}</Text>
-          <View style={styles.stopRule} />
-          <Text style={styles.stopLabel}>{stop.label.toUpperCase()}</Text>
-        </View>
-      ) : null}
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>{title}</Text>
-        {badge}
-      </View>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      <Text style={styles.title}>{title}</Text>
+      {badge}
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: HOME_PAD, marginBottom: 14 },
-  stopRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
-  stopNumber: { color: homeColors.coral, fontFamily: homeFonts.display, fontSize: 15, lineHeight: 19 },
-  stopRule: { width: 14, height: 1.5, backgroundColor: homeColors.coral },
-  stopLabel: { color: homeColors.teal, fontFamily: homeFonts.label, fontSize: 10.5, letterSpacing: 1 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontFamily: homeFonts.display, fontSize: 25, lineHeight: 30, color: homeColors.ink },
-  subtitle: { fontFamily: homeFonts.regular, fontSize: 14, color: homeColors.muted, marginTop: 2 },
+const useStyles = themed((c) =>
+  StyleSheet.create({
+  wrap: { paddingHorizontal: HOME_PAD, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { fontFamily: homeFonts.display, fontSize: 20, lineHeight: 26, color: c.ink },
 })
+)

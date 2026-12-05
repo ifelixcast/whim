@@ -27,6 +27,7 @@ import {
   SchibstedGrotesk_800ExtraBold,
 } from '@expo-google-fonts/schibsted-grotesk'
 import { AuthProvider, useAuth } from '../context/AuthContext'
+import { DarkModeProvider } from '../context/DarkModeContext'
 import Splash from '../components/Splash'
 
 // Keep the native splash up until the JS copy of it has drawn, so the hand-off is seamless.
@@ -116,13 +117,15 @@ function RootNavigator() {
   )
 }
 
-// AuthProvider must wrap the navigator so useAuth() works on every screen.
+// AuthProvider must wrap the navigator so useAuth() works on every screen; DarkModeProvider does the same for useDarkMode().
 // GestureHandlerRootView lets react-native-gesture-handler work anywhere in the app (scrapbook pages use it).
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <RootNavigator />
+        <DarkModeProvider>
+          <RootNavigator />
+        </DarkModeProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   )

@@ -185,7 +185,7 @@ export default function StoryViewer({ highlights, startIndex, onSeen, onClose }:
           <View style={styles.eventRow} pointerEvents="none">
             <Image
               source={require('../../assets/images/icons/pin.svg')}
-              tintColor={homeColors.butter}
+              tintColor={homeColors.brownSecondary}
               style={styles.pin}
             />
             <Text style={styles.event}>{highlight.event}</Text>
@@ -248,20 +248,19 @@ const styles = StyleSheet.create({
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20 },
   stamp: {
     alignSelf: 'flex-start',
-    backgroundColor: homeColors.butter,
-    borderWidth: 1.5,
-    borderColor: homeColors.ink,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    transform: [{ rotate: '-3deg' }],
+    backgroundColor: homeColors.frosted,
+    borderWidth: 1,
+    borderColor: homeColors.frostedBorder,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   stampText: { color: homeColors.ink, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 1 },
   headline: {
     color: '#FFFFFF',
     fontFamily: homeFonts.display,
-    fontSize: 36,
-    lineHeight: 42,
+    fontSize: 28,
+    lineHeight: 36,
     marginTop: 12,
   },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },

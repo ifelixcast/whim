@@ -1,5 +1,5 @@
 // Bottom of the Home tab: a nudge to post your own whim, opening the New whim screen.
-// Styled like a flyer taped to the page.
+// A brown card taped to the page, like the You tab's rank bubble and Edit profile button.
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { StyleSheet, Text, View } from 'react-native'
@@ -18,10 +18,10 @@ export default function StartWhimBanner() {
           style={styles.tape}
           contentFit="fill"
         />
-        <AvatarStack people={crewFor(2, 6)} size={30} max={5} ring={homeColors.deepTeal} />
+        <AvatarStack people={crewFor(2, 6)} size={30} max={5} ring={homeColors.brown} />
         <Text style={styles.title}>Got a whim?</Text>
         <Text style={styles.body}>Post it and see who’s down. You don’t need a plan, just the idea.</Text>
-        <InkButton label="Start a whim" onPress={() => router.push('/create')} style={styles.button} />
+        <InkButton label="Start a whim" variant="secondary" onPress={() => router.push('/create')} style={styles.button} />
       </View>
     </View>
   )
@@ -30,10 +30,15 @@ export default function StartWhimBanner() {
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: HOME_PAD, paddingTop: 40 },
   card: {
-    backgroundColor: homeColors.deepTeal,
-    borderRadius: 16,
+    backgroundColor: homeColors.brown,
+    borderRadius: 26,
     padding: 22,
     paddingTop: 26,
+    shadowColor: homeColors.brown,
+    shadowOpacity: 0.3,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
   tape: {
     position: 'absolute',
@@ -43,7 +48,7 @@ const styles = StyleSheet.create({
     height: 24,
     transform: [{ rotate: '-5deg' }],
   },
-  title: { color: homeColors.butter, fontFamily: homeFonts.display, fontSize: 27, lineHeight: 32, marginTop: 14 },
-  body: { color: homeColors.cream, fontFamily: homeFonts.regular, fontSize: 15, lineHeight: 21, marginTop: 4 },
+  title: { color: homeColors.brownText, fontFamily: homeFonts.display, fontSize: 24, lineHeight: 31, marginTop: 14 },
+  body: { color: homeColors.brownSecondary, fontFamily: homeFonts.regular, fontSize: 15, lineHeight: 21, marginTop: 4 },
   button: { marginTop: 18 },
 })

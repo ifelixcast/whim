@@ -5,20 +5,44 @@ import { useEffect, useRef, useState } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { FeedEvent } from '../../lib/mockFeedEvents'
 import { SQUADS } from '../../lib/mockHomeData'
-import { homeColors, homeFonts } from '../../lib/theme'
+import GradientFill, { GradientFallback } from '../GradientFill'
+import { homeFonts } from '../../lib/theme'
+import { themed } from './useHomeTheme'
 import InkButton from './InkButton'
 import SectionHeader, { HOME_PAD } from './SectionHeader'
 import { openEventPage } from './SpotlightCarousel'
 
+// Same soft blobs as the You tab's bottom bubble.
+const GRADIENT = {
+  css: [
+    'radial-gradient(70% 80% at 90% 0%, #A7BCCB, transparent 70%)',
+    'radial-gradient(70% 80% at 0% 60%, #7FA66A, transparent 70%)',
+    'radial-gradient(70% 70% at 100% 100%, #8FB07E, transparent 70%)',
+    'linear-gradient(180deg, #9DBA8C, #A3BE8E 55%, #B3C8C6)',
+  ].join(', '),
+  fallback: { colors: ['#9DBA8C', '#A3BE8E', '#B3C8C6'], locations: [0, 0.55, 1] } as GradientFallback,
+}
+
+// The same blue-green bubble at night, dimmed so it sits well on the black page.
+const DARK_GRADIENT = {
+  css: [
+    'radial-gradient(70% 80% at 90% 0%, #56697A, transparent 70%)',
+    'radial-gradient(70% 80% at 0% 60%, #4A6A3E, transparent 70%)',
+    'radial-gradient(70% 70% at 100% 100%, #4F6B47, transparent 70%)',
+    'linear-gradient(180deg, #4E6646, #50684A 55%, #546C6E)',
+  ].join(', '),
+  fallback: { colors: ['#4E6646', '#50684A', '#546C6E'], locations: [0, 0.55, 1] } as GradientFallback,
+}
+
 type Props = {
-  stop?: { number: number; label: string }
   events: FeedEvent[]
   onToast: (message: string) => void
 }
 
 type Option = { kicker: string; title: string; photo?: number; imageUrl?: string; event?: FeedEvent }
 
-export default function WhimRoulette({ stop, events, onToast }: Props) {
+export default function WhimRoulette({ events, onToast }: Props) {
+  const { styles, dark } = useStyles()
   const options: Option[] = [
     ...events.map((event) => ({ kicker: `Event · ${event.when}`, title: event.title, imageUrl: event.imageUrl, event })),
     ...SQUADS.map((squad) => ({ kicker: `Squad · with ${squad.host.name}`, title: squad.title, photo: squad.photo })),
@@ -69,8 +93,13 @@ export default function WhimRoulette({ stop, events, onToast }: Props) {
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Can’t decide?" subtitle="Spin and Whim picks your next plan." stop={stop} />
+      <SectionHeader title="Can’t decide? Spin it." />
       <View style={styles.card}>
+        <GradientFill
+          css={(dark ? DARK_GRADIENT : GRADIENT).css}
+          fallback={(dark ? DARK_GRADIENT : GRADIENT).fallback}
+          style={styles.cardShape}
+        />
 
         <Animated.View style={[styles.slot, { transform: [{ scale: pop }] }]}>
           {phase === 'idle' || !current ? (
@@ -111,33 +140,37 @@ export default function WhimRoulette({ stop, events, onToast }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
-  section: { paddingTop: 40 },
+const useStyles = themed((c) =>
+  StyleSheet.create({
+  section: { paddingTop: 28 },
   card: {
     marginHorizontal: HOME_PAD,
-    backgroundColor: homeColors.butter,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: homeColors.ink,
     padding: 14,
+    shadowColor: c.shadow,
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 5,
   },
+  cardShape: { borderRadius: 26 },
   slot: {
-    minHeight: 68,
-    borderRadius: 10,
+    minHeight: 72,
+    borderRadius: 18,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: homeColors.ink,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: homeColors.paper,
+    borderColor: c.dashed,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: c.paper,
     justifyContent: 'center',
   },
-  slotHint: { color: homeColors.muted, fontFamily: homeFonts.hand, fontSize: 20, textAlign: 'center' },
+  slotHint: { color: c.muted, fontFamily: homeFonts.hand, fontSize: 20, textAlign: 'center' },
   slotRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 46, height: 46, borderRadius: 8, backgroundColor: homeColors.mint },
+  thumb: { width: 48, height: 48, borderRadius: 14, backgroundColor: c.sage },
   slotText: { flex: 1 },
-  slotKicker: { color: homeColors.teal, fontFamily: homeFonts.label, fontSize: 10, letterSpacing: 0.6 },
-  slotTitle: { color: homeColors.ink, fontFamily: homeFonts.bold, fontSize: 16, marginTop: 2 },
+  slotKicker: { color: c.green, fontFamily: homeFonts.label, fontSize: 10, letterSpacing: 1 },
+  slotTitle: { color: c.ink, fontFamily: homeFonts.semiBold, fontSize: 16, marginTop: 2 },
   buttons: { flexDirection: 'row', gap: 10, marginTop: 14 },
   button: { flex: 1 },
 })
+)

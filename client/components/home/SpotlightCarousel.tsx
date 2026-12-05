@@ -1,4 +1,4 @@
-// "Big plans this week": large swipeable cards for the Eventbrite events, each showing the
+// "Big plans from other apps": square swipeable cards for the Eventbrite events, each showing the
 // people looking for someone to go with. Tap a card to open the event page; "Find my crew"
 // adds you to the people going together.
 import { Image } from 'expo-image'
@@ -17,18 +17,18 @@ import {
 } from 'react-native'
 import { FeedEvent } from '../../lib/mockFeedEvents'
 import { crewFor } from '../../lib/mockHomeData'
-import { homeColors, homeFonts } from '../../lib/theme'
+import { homeFonts } from '../../lib/theme'
+import { themed } from './useHomeTheme'
 import AvatarStack from './AvatarStack'
 import InkButton from './InkButton'
-import SectionHeader, { HOME_PAD } from './SectionHeader'
+import SectionHeader, { HOME_PAD, SQUARE } from './SectionHeader'
 
-const GAP = 14
+const GAP = 12
 const SIDE = HOME_PAD
 const LOOKING = [5, 3, 7, 4, 6, 2] // demo: how many people want a crew for each event
 
 type Props = {
   width: number // of the screen
-  stop?: { number: number; label: string }
   events: FeedEvent[]
   loading: boolean
   onToast: (message: string) => void
@@ -45,8 +45,9 @@ export function openEventPage(event: FeedEvent) {
 // 1 -> "01"
 const two = (n: number) => String(n).padStart(2, '0')
 
-export default function SpotlightCarousel({ width, stop, events, loading, onToast }: Props) {
-  const cardWidth = width - SIDE * 2 - 18
+export default function SpotlightCarousel({ width, events, loading, onToast }: Props) {
+  const { styles, c } = useStyles()
+  const cardWidth = Math.round(width * SQUARE)
   const [page, setPage] = useState(0)
   // Events you've asked to find a crew for.
   const [crewing, setCrewing] = useState<Set<string>>(new Set())
@@ -69,11 +70,11 @@ export default function SpotlightCarousel({ width, stop, events, loading, onToas
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Big plans this week" subtitle="Real events nearby. Find someone to go with." stop={stop} />
+      <SectionHeader title="Big plans from other apps" />
 
       {loading && events.length === 0 ? (
-        <View style={[styles.card, styles.loading, { width: cardWidth, marginLeft: SIDE }]}>
-          <ActivityIndicator color={homeColors.butter} />
+        <View style={[styles.card, styles.loading, { width: cardWidth, height: cardWidth, marginLeft: SIDE }]}>
+          <ActivityIndicator color={c.brownText} />
         </View>
       ) : (
         <ScrollView
@@ -93,7 +94,11 @@ export default function SpotlightCarousel({ width, stop, events, loading, onToas
               <Pressable
                 key={event.id}
                 onPress={() => openEventPage(event)}
-                style={({ pressed }) => [styles.card, { width: cardWidth, backgroundColor: event.color }, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.card,
+                  { width: cardWidth, height: cardWidth, backgroundColor: event.color },
+                  pressed && styles.pressed,
+                ]}
                 accessibilityRole="link"
                 accessibilityLabel={`${event.title}, ${event.when}. Opens event page.`}
               >
@@ -102,7 +107,7 @@ export default function SpotlightCarousel({ width, stop, events, loading, onToas
                 ) : null}
                 {/* Darkens the bottom of the photo so the text stays readable. */}
                 <LinearGradient
-                  colors={['rgba(14,46,43,0)', 'rgba(14,46,43,0.55)', 'rgba(14,46,43,0.94)']}
+                  colors={['rgba(28,36,32,0)', 'rgba(28,36,32,0.55)', 'rgba(28,36,32,0.92)']}
                   locations={[0.15, 0.5, 1]}
                   style={StyleSheet.absoluteFill}
                 />
@@ -130,14 +135,9 @@ export default function SpotlightCarousel({ width, stop, events, loading, onToas
                   </View>
 
                   <View style={styles.footer}>
-                    <View style={styles.crewRow}>
-                      <AvatarStack people={crew} size={28} max={3} ring={homeColors.ink} />
-                      <Text style={styles.crewText} numberOfLines={2}>
-                        {isIn ? 'You' : crew[0].name} and {isIn ? others : others - 1} others{'\n'}want to go
-                      </Text>
-                    </View>
+                    <AvatarStack people={crew} size={24} max={2} ring={c.paper} />
                     <InkButton
-                      label={isIn ? 'You’re in' : 'Find my crew'}
+                      label={isIn ? 'You’re in' : 'Find crew'}
                       variant={isIn ? 'done' : 'secondary'}
                       size="sm"
                       onPress={() => toggleCrew(event, others)}
@@ -161,59 +161,57 @@ export default function SpotlightCarousel({ width, stop, events, loading, onToas
   )
 }
 
-const styles = StyleSheet.create({
-  section: { paddingTop: 40 },
+const useStyles = themed((c) =>
+  StyleSheet.create({
+  section: { paddingTop: 10 },
   card: {
-    height: 350,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: homeColors.ink,
+    borderRadius: 20,
     overflow: 'hidden',
-    padding: 16,
+    padding: 14,
     justifyContent: 'space-between',
   },
-  loading: { backgroundColor: homeColors.deepTeal, alignItems: 'center', justifyContent: 'center' },
+  loading: { backgroundColor: c.brown, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.92 },
   topRow: { flexDirection: 'row' },
+  // A frosted-looking pill, like the You tab's round buttons.
   sticker: {
-    backgroundColor: homeColors.butter,
-    borderWidth: 1.5,
-    borderColor: homeColors.ink,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    transform: [{ rotate: '-2deg' }],
+    backgroundColor: c.frosted,
+    borderWidth: 1,
+    borderColor: c.frostedBorder,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
-  stickerText: { color: homeColors.ink, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 0.6 },
-  when: { color: homeColors.butter, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 0.6 },
+  stickerText: { color: c.ink, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 1 },
+  when: { color: c.brownSecondary, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 1 },
   title: {
     color: '#FFFFFF',
     fontFamily: homeFonts.display,
-    fontSize: 27,
-    lineHeight: 32,
-    marginTop: 6,
+    fontSize: 17,
+    lineHeight: 22,
+    marginTop: 4,
   },
-  whereRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
+  whereRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
   pin: { width: 13, height: 13 },
   where: { flexShrink: 1, color: 'rgba(255,255,255,0.88)', fontFamily: homeFonts.medium, fontSize: 13 },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 14,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.2)',
     gap: 10,
   },
-  crewRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  crewText: { color: '#FFFFFF', fontFamily: homeFonts.semiBold, fontSize: 12, lineHeight: 15, flexShrink: 1 },
   counter: {
     alignSelf: 'flex-end',
     marginRight: SIDE,
     marginTop: 10,
-    color: homeColors.muted,
-    fontFamily: homeFonts.display,
-    fontSize: 14,
+    color: c.muted,
+    fontFamily: homeFonts.label,
+    fontSize: 12,
+    letterSpacing: 1,
   },
 })
+)

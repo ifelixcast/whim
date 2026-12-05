@@ -1,28 +1,30 @@
 // Map tab: Apple map centered on the user, with Eventbrite events as pins,
 // a full-map heat wash, a blinking eye for the user that hops to the event you tap,
 // and a half-screen sheet with the event's details (the tab bar hides while it's open).
+// The moon button (top right) switches the map and its controls to dark mode, shared with Home.
+import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Location from 'expo-location'
-import { useNavigation } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import { useFocusEffect, useNavigation } from 'expo-router'
+import { setStatusBarStyle } from 'expo-status-bar'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import MapView, { AnimatedRegion, Circle, Marker, MarkerAnimated } from 'react-native-maps'
 import EventSheet, { SHEET_HEIGHT, SheetState } from '../../components/map/EventSheet'
 import EyeMarker from '../../components/map/EyeMarker'
+import { useDarkMode } from '../../context/DarkModeContext'
 import { fetchFeaturedEvents } from '../../lib/eventbrite'
 import { FeedEvent } from '../../lib/mockFeedEvents'
 import { BUSY_AREAS, makeCrowdAt, makeMockPeople, Point } from '../../lib/mockMapData'
-import { colors } from '../../lib/theme'
+import { colors, homeColors, homeDarkColors, homeFonts } from '../../lib/theme'
 
 // The animated marker's TypeScript types are stricter than what it accepts at runtime.
 const AnimatedMarker = MarkerAnimated as any
 
+const CONTROL_HEIGHT = 42 // the top pills
+
 const TEAL = '#0F7C7A'
-const PAPER = '#F3F5F1'
 const CREAM = '#F7EBCB'
-const SHEET = '#FAFBF8'
-const INK = '#14303A'
-const MUTED = '#4E6670'
-const LINE = '#D5DDD9'
 
 // Heat color: coral, as red, green, blue numbers.
 const HEAT_RGB = '232, 93, 74'
@@ -34,7 +36,7 @@ const ZOOM_FACTOR = 0.9
 
 // When you tap an event: how close to zoom in, and how far down the top controls reach.
 const EVENT_ZOOM = 0.012
-const CONTROLS_BOTTOM = 100
+const CONTROLS_BOTTOM = 115
 
 // HEAT SETTINGS
 const WASH_OPACITY = 0.0 // light tint over the whole map
@@ -91,6 +93,19 @@ function makeCrowds(people: Point[]): Crowd[] {
 export default function MapScreen() {
   const mapRef = useRef<MapView>(null)
   const navigation = useNavigation()
+  const { dark, toggle: toggleDark } = useDarkMode()
+  const insets = useSafeAreaInsets()
+  // Home's colors, so the controls match the rest of the app in light and dark mode.
+  const c = dark ? homeDarkColors : homeColors
+  const surface = { backgroundColor: dark ? c.paper : 'rgba(255,251,239,0.94)', borderColor: c.frostedBorder }
+
+  // Light status bar text over the dark map; back to the system default when you leave.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(dark ? 'light' : 'dark')
+      return () => setStatusBarStyle('auto')
+    }, [dark])
+  )
   const [showHeat, setShowHeat] = useState(true)
   const [miles, setMiles] = useState(5)
   const [userLocation, setUserLocation] = useState<Point | null>(null)
@@ -217,6 +232,7 @@ export default function MapScreen() {
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
+        userInterfaceStyle={dark ? 'dark' : 'light'}
         onLayout={(e) => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         onPress={(e) => {
           // Tapping empty map closes the sheet (taps on pins are ignored here).
@@ -300,35 +316,50 @@ export default function MapScreen() {
         )}
       </MapView>
 
-      {/* Distance picker (top left) */}
-      <View style={styles.distancePicker}>
-        {DISTANCE_OPTIONS.map((option) => {
-          const isActive = option === miles
-          return (
-            <Pressable
-              key={option}
-              onPress={() => chooseDistance(option)}
-              style={[styles.distanceOption, isActive && styles.distanceOptionActive]}
-              accessibilityLabel={`Show events within ${option} miles`}
-            >
-              <Text style={[styles.distanceText, isActive && styles.distanceTextActive]}>
-                {option} mi
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
+      {/* Top controls: distance picker (left), Heat switch and dark mode button (right). */}
+      <View style={[styles.controls, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <View style={[styles.pill, styles.distancePicker, surface]}>
+          {DISTANCE_OPTIONS.map((option) => {
+            const isActive = option === miles
+            return (
+              <Pressable
+                key={option}
+                onPress={() => chooseDistance(option)}
+                style={[styles.distanceOption, isActive && { backgroundColor: c.brown }]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={`Show events within ${option} miles`}
+              >
+                <Text style={[styles.distanceText, { color: isActive ? c.brownText : c.muted }]}>{option} mi</Text>
+              </Pressable>
+            )
+          })}
+        </View>
 
-      {/* Heat switch (top right) */}
-      <View style={styles.heatControl}>
-        <Text style={styles.heatLabel}>Heat</Text>
-        <Switch
-          value={showHeat}
-          onValueChange={setShowHeat}
-          trackColor={{ true: TEAL, false: LINE }}
-        />
-      </View>
+        <View style={styles.right}>
+          <View style={[styles.pill, styles.heatControl, surface]}>
+            <Text style={[styles.heatLabel, { color: c.ink }]}>Heat</Text>
+            <Switch
+              value={showHeat}
+              onValueChange={setShowHeat}
+              trackColor={{ true: c.green, false: c.line }}
+              thumbColor={c.brownText}
+              ios_backgroundColor={c.line}
+              style={styles.switch}
+            />
+          </View>
 
+          <Pressable
+            onPress={toggleDark}
+            style={({ pressed }) => [styles.pill, styles.modeButton, surface, pressed && styles.pressed]}
+            accessibilityRole="switch"
+            accessibilityLabel="Dark mode"
+            accessibilityState={{ checked: dark }}
+          >
+            <Ionicons name={dark ? 'sunny' : 'moon'} size={18} color={dark ? c.butter : c.ink} />
+          </Pressable>
+        </View>
+      </View>
       {/* Half-screen event sheet */}
       <EventSheet event={selectedEvent} state={sheet} onStateChange={setSheet} />
     </View>
@@ -358,35 +389,32 @@ const styles = StyleSheet.create({
     borderColor: CREAM,
   },
 
-  distancePicker: {
+  // Top controls: rounded frosted pills with a soft shadow, like the You tab's buttons.
+  controls: {
     position: 'absolute',
-    top: 60,
     left: 12,
-    flexDirection: 'row',
-    backgroundColor: SHEET,
-    borderColor: LINE,
-    borderWidth: 1,
-    borderRadius: 3,
-    padding: 3,
-  },
-  distanceOption: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 2 },
-  distanceOptionActive: { backgroundColor: INK },
-  distanceText: { color: MUTED, fontSize: 13, fontWeight: '500' },
-  distanceTextActive: { color: PAPER, fontWeight: '600' },
-
-  heatControl: {
-    position: 'absolute',
-    top: 60,
     right: 12,
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: SHEET,
-    borderColor: LINE,
-    borderWidth: 1,
-    borderRadius: 3,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
   },
-  heatLabel: { color: INK, fontSize: 13, fontWeight: '500' },
+  right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pill: {
+    height: CONTROL_HEIGHT,
+    borderRadius: CONTROL_HEIGHT / 2,
+    borderWidth: 1,
+    shadowColor: '#000000',
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+  },
+  distancePicker: { flexDirection: 'row', alignItems: 'center', padding: 4, gap: 2 },
+  distanceOption: { height: CONTROL_HEIGHT - 10, paddingHorizontal: 12, borderRadius: 999, justifyContent: 'center' },
+  distanceText: { fontFamily: homeFonts.label, fontSize: 12, letterSpacing: 0.5 },
+  heatControl: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 14, paddingRight: 6 },
+  heatLabel: { fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase' },
+  switch: { transform: [{ scale: 0.8 }] },
+  modeButton: { width: CONTROL_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
 })

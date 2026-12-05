@@ -1,19 +1,21 @@
 // "Whim highlights": a row of story circles from squads that met on Whim.
 // The first circle starts a new whim; the rest open the full-screen StoryViewer.
-// Circles you've already watched go from a coral ring to a faint one.
+// Circles you've already watched go from a green ring to a faint one.
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { HIGHLIGHTS } from '../../lib/mockHomeData'
-import { homeColors, homeFonts } from '../../lib/theme'
-import SectionHeader, { HOME_PAD } from './SectionHeader'
+import { homeFonts } from '../../lib/theme'
+import { themed } from './useHomeTheme'
+import { HOME_PAD } from './SectionHeader'
 import StoryViewer from './StoryViewer'
 
-const RING = 74
-const PHOTO = 64
+const RING = 60
+const PHOTO = 52
 
-export default function StoriesRow({ stop }: { stop?: { number: number; label: string } }) {
+export default function StoriesRow() {
+  const { styles, c } = useStyles()
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const [seen, setSeen] = useState<Set<string>>(new Set())
 
@@ -28,8 +30,6 @@ export default function StoriesRow({ stop }: { stop?: { number: number; label: s
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Whim highlights" subtitle="Strangers who turned into squads" stop={stop} />
-
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {/* Start your own whim. */}
         <Pressable
@@ -41,7 +41,7 @@ export default function StoriesRow({ stop }: { stop?: { number: number; label: s
           <View style={[styles.ring, styles.addRing]}>
             <Image
               source={require('../../assets/images/icons/plus.svg')}
-              tintColor={homeColors.ink}
+              tintColor={c.ink}
               style={styles.addIcon}
             />
           </View>
@@ -86,8 +86,9 @@ export default function StoriesRow({ stop }: { stop?: { number: number; label: s
   )
 }
 
-const styles = StyleSheet.create({
-  section: { paddingTop: 24 },
+const useStyles = themed((c) =>
+  StyleSheet.create({
+  section: { paddingTop: 12 },
   row: { paddingHorizontal: HOME_PAD - 2, gap: 10 },
   item: { width: RING + 6, alignItems: 'center' },
   pressed: { opacity: 0.7 },
@@ -98,28 +99,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ringNew: { borderWidth: 2.5, borderColor: homeColors.coral },
-  ringSeen: { borderWidth: 1.5, borderColor: homeColors.line },
+  ringNew: { borderWidth: 2.5, borderColor: c.sage },
+  ringSeen: { borderWidth: 1.5, borderColor: c.line },
   photo: { width: PHOTO, height: PHOTO, borderRadius: PHOTO / 2 },
-  addRing: { borderWidth: 1.5, borderColor: homeColors.ink, borderStyle: 'dashed', backgroundColor: homeColors.paper },
-  addIcon: { width: 22, height: 22 },
+  addRing: { borderWidth: 1.5, borderColor: c.dashed, borderStyle: 'dashed', backgroundColor: c.paper },
+  addIcon: { width: 20, height: 20 },
   count: {
     marginTop: -9,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 3,
-    backgroundColor: homeColors.butter,
-    borderWidth: 1,
-    borderColor: homeColors.ink,
-    transform: [{ rotate: '-3deg' }],
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: c.brown,
+    borderWidth: 1.5,
+    borderColor: c.page,
   },
-  countText: { color: homeColors.ink, fontFamily: homeFonts.label, fontSize: 9, letterSpacing: 0.4 },
+  countText: { color: c.brownText, fontFamily: homeFonts.label, fontSize: 9, letterSpacing: 0.6 },
   label: {
     marginTop: 5,
-    color: homeColors.ink,
+    color: c.ink,
     fontFamily: homeFonts.semiBold,
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'center',
   },
-  labelSeen: { color: homeColors.muted },
+  labelSeen: { color: c.muted },
 })
+)

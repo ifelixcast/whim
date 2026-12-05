@@ -1,9 +1,11 @@
 // One squad forming nearby: a small plan with a few open spots (demo data).
-// Shows when it starts, who's in, a bar of filled spots, and a Join button.
+// A square photo card: when it starts, what and where, a bar of filled spots, who's in, and Join.
 import { Image } from 'expo-image'
+import { LinearGradient } from 'expo-linear-gradient'
 import { StyleSheet, Text, View } from 'react-native'
 import { Squad } from '../../lib/mockHomeData'
-import { homeColors, homeFonts } from '../../lib/theme'
+import { homeFonts } from '../../lib/theme'
+import { themed } from './useHomeTheme'
 import AvatarStack from './AvatarStack'
 import InkButton from './InkButton'
 
@@ -16,80 +18,106 @@ export function startsLabel(minutes: number) {
 }
 
 type Props = {
+  size: number // width and height of the square
   squad: Squad
   joined: boolean
   onToggle: () => void
 }
 
-export default function SquadCard({ squad, joined, onToggle }: Props) {
+export default function SquadCard({ size, squad, joined, onToggle }: Props) {
+  const { styles, c } = useStyles()
   const filled = squad.crew.length + (joined ? 1 : 0)
   const left = squad.spots - filled
   const soon = squad.startsInMin <= 20
 
   return (
-    <View style={[styles.card, joined && styles.cardIn]}>
-      <View style={styles.top}>
-        <Image source={squad.photo} style={styles.thumb} contentFit="cover" />
-        <View style={styles.info}>
+    <View style={[styles.card, joined && styles.cardIn, { width: size, height: size }]}>
+      <Image source={squad.photo} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {/* Darkens the bottom of the photo so the text stays readable. */}
+      <LinearGradient
+        colors={['rgba(28,36,32,0)', 'rgba(28,36,32,0.6)', 'rgba(28,36,32,0.94)']}
+        locations={[0.1, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <View style={styles.topRow}>
+        <View style={styles.timePill}>
           <Text style={[styles.time, soon && styles.timeSoon]}>
             {soon ? '● ' : ''}
             {startsLabel(squad.startsInMin).toUpperCase()}
           </Text>
-          <Text style={styles.title} numberOfLines={1}>
-            {squad.title}
-          </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {squad.host.name} is hosting · {squad.where}
-          </Text>
         </View>
       </View>
 
-      {/* Spots bar: one segment per spot; yours is coral. */}
-      <View style={styles.spots}>
-        {Array.from({ length: squad.spots }, (_, i) => (
-          <View
-            key={i}
-            style={[styles.spot, i < squad.crew.length && styles.spotFilled, joined && i === squad.crew.length && styles.spotYou]}
-          />
-        ))}
-      </View>
+      <View>
+        <Text style={styles.title} numberOfLines={2}>
+          {squad.title}
+        </Text>
+        <Text style={styles.meta} numberOfLines={1}>
+          {squad.host.name} is hosting · {squad.where}
+        </Text>
 
-      <View style={styles.bottom}>
-        <AvatarStack people={squad.crew} size={24} max={4} />
-        <Text style={styles.left}>{left <= 0 ? 'Full' : left === 1 ? '1 spot left' : `${left} spots left`}</Text>
-        <InkButton
-          label={joined ? 'You’re in' : 'Join'}
-          variant={joined ? 'done' : 'primary'}
-          size="sm"
-          disabled={!joined && left <= 0}
-          onPress={onToggle}
-          accessibilityLabel={joined ? `Leave ${squad.title}` : `Join ${squad.title}`}
-        />
+        {/* Spots bar: one segment per spot; yours is cream. */}
+        <View style={styles.spots}>
+          {Array.from({ length: squad.spots }, (_, i) => (
+            <View
+              key={i}
+              style={[styles.spot, i < squad.crew.length && styles.spotFilled, joined && i === squad.crew.length && styles.spotYou]}
+            />
+          ))}
+        </View>
+
+        <View style={styles.bottom}>
+          <View style={styles.crew}>
+            <AvatarStack people={squad.crew} size={22} max={3} ring={c.paper} />
+            <Text style={styles.left} numberOfLines={1}>
+              {left <= 0 ? 'Full' : left === 1 ? '1 left' : `${left} left`}
+            </Text>
+          </View>
+          <InkButton
+            label={joined ? 'You’re in' : 'Join'}
+            variant={joined ? 'done' : 'secondary'}
+            size="sm"
+            disabled={!joined && left <= 0}
+            onPress={onToggle}
+            accessibilityLabel={joined ? `Leave ${squad.title}` : `Join ${squad.title}`}
+          />
+        </View>
       </View>
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((c) =>
+  StyleSheet.create({
   card: {
-    backgroundColor: homeColors.paper,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1.5,
-    borderColor: homeColors.line,
+    borderRadius: 20,
+    overflow: 'hidden',
+    padding: 14,
+    justifyContent: 'space-between',
+    backgroundColor: c.sage, // while the photo loads
   },
-  cardIn: { borderColor: homeColors.teal },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  thumb: { width: 50, height: 50, borderRadius: 10 },
-  info: { flex: 1 },
-  time: { color: homeColors.teal, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 0.6, fontVariant: ['tabular-nums'] },
-  timeSoon: { color: homeColors.coral },
-  title: { color: homeColors.ink, fontFamily: homeFonts.bold, fontSize: 15.5, marginTop: 1 },
-  meta: { color: homeColors.muted, fontFamily: homeFonts.regular, fontSize: 12.5, marginTop: 1 },
-  spots: { flexDirection: 'row', gap: 4, marginTop: 12 },
-  spot: { flex: 1, height: 5, borderRadius: 1, backgroundColor: homeColors.line },
-  spotFilled: { backgroundColor: homeColors.teal },
-  spotYou: { backgroundColor: homeColors.coral },
-  bottom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  left: { flex: 1, color: homeColors.ink, fontFamily: homeFonts.semiBold, fontSize: 12.5 },
+  cardIn: { borderWidth: 2, borderColor: c.sage },
+  topRow: { flexDirection: 'row' },
+  // A frosted-looking pill, like the event cards' "want a crew" sticker.
+  timePill: {
+    backgroundColor: c.frosted,
+    borderWidth: 1,
+    borderColor: c.frostedBorder,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  time: { color: c.green, fontFamily: homeFonts.label, fontSize: 10.5, letterSpacing: 1 },
+  timeSoon: { color: c.coral },
+  title: { color: '#FFFFFF', fontFamily: homeFonts.display, fontSize: 17, lineHeight: 22 },
+  meta: { color: 'rgba(255,255,255,0.85)', fontFamily: homeFonts.regular, fontSize: 12.5, marginTop: 3 },
+  spots: { flexDirection: 'row', gap: 4, marginTop: 10 },
+  spot: { flex: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' },
+  spotFilled: { backgroundColor: c.sage },
+  spotYou: { backgroundColor: c.brownText },
+  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 },
+  crew: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  left: { color: '#FFFFFF', fontFamily: homeFonts.semiBold, fontSize: 12, flexShrink: 1 },
 })
+)
