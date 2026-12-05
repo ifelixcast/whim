@@ -23,6 +23,9 @@ export const PAPERS: Record<string, { label: string; source: number; ink: string
   green: { label: 'Whim green', source: require('../assets/images/scrapbook/paper-green.svg'), ink: '#F7F0E6' },
 }
 export const DEFAULT_PAPER = 'grid'
+// Saved as a page's paper when you delete it, so its activity stops showing in your scrapbook.
+// (Deleting the row instead would just bring the activity back as a blank page.)
+export const DELETED_PAPER = 'deleted'
 
 // ---- Scraps (built-in stickers) ----
 // `aspect` is height / width of the artwork; `width` is its starting size in page units;
@@ -173,8 +176,10 @@ export function photoPaths(items: ScrapbookItem[]) {
 }
 
 // ---- Loading your pages ----
-// One entry per activity you joined or hosted (newest first), with your saved page for it,
-// or the default page if you haven't started one. Cancelled activities are left out.
+// One entry per activity you joined or hosted (newest first), with your saved page for it.
+// `started` is false when you haven't made a page for it yet (it shows as a blank page, and is
+// offered in the "New scrapbook" picker). `deleted` ones are hidden, and only offered in the picker.
+// Cancelled activities are left out.
 export type ScrapbookEntry = {
   eventId: number
   title: string
@@ -183,36 +188,71 @@ export type ScrapbookEntry = {
   paper: string
   items: ScrapbookItem[]
   started: boolean
+  deleted: boolean
 }
 
-export async function loadScrapbookEntries(userId: string, limit?: number): Promise<ScrapbookEntry[]> {
+export async function loadScrapbookEntries(userId: string): Promise<ScrapbookEntry[]> {
   // Events you joined...
   const { data: joinedRows } = await supabase.from('event_buddies').select('event_id').eq('profile_id', userId)
   const joinedIds: number[] = (joinedRows ?? []).map((row) => row.event_id)
   // ...plus events you hosted.
   const filter = joinedIds.length > 0 ? `profile_id.eq.${userId},id.in.(${joinedIds.join(',')})` : `profile_id.eq.${userId}`
-  let query = supabase
+  const { data: events } = await supabase
     .from('events')
     .select('id, title, starts_at, profile_id, status')
     .or(filter)
     .neq('status', 'cancelled')
     .order('starts_at', { ascending: false })
-  if (limit) query = query.limit(limit)
-  const { data: events } = await query
 
   const { data: pages } = await supabase.from('scrapbook_pages').select('event_id, paper, items').eq('profile_id', userId)
   const pageByEvent = new Map<number, { paper: string; items: ScrapbookItem[] }>((pages ?? []).map((page) => [page.event_id, page]))
 
   return (events ?? []).map((event) => {
     const page = pageByEvent.get(event.id)
+    const deleted = page?.paper === DELETED_PAPER
     return {
       eventId: event.id,
       title: event.title,
       startsAt: event.starts_at,
       hosted: event.profile_id === userId,
-      paper: page?.paper ?? DEFAULT_PAPER,
-      items: page?.items ?? defaultItems(event.title),
-      started: !!page,
+      paper: page && !deleted ? page.paper : DEFAULT_PAPER,
+      items: page && !deleted ? page.items : defaultItems(event.title),
+      started: !!page && !deleted,
+      deleted,
     }
   })
+}
+
+// Makes a new page for an activity (grid paper with its title), when you ask for one.
+export async function createScrapbookPage(userId: string, eventId: number, title: string) {
+  // Upsert, so it also works for an activity whose page you deleted before.
+  return supabase.from('scrapbook_pages').upsert(
+    {
+      profile_id: userId,
+      event_id: eventId,
+      paper: DEFAULT_PAPER,
+      items: defaultItems(title),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'profile_id,event_id' }
+  )
+}
+
+// Deletes your page for an activity (and the photos on it) and hides the activity from your
+// scrapbook. You can make it again from "New scrapbook".
+export async function deleteScrapbookPage(userId: string, eventId: number, items: ScrapbookItem[]) {
+  const { data, error } = await supabase
+    .from('scrapbook_pages')
+    .upsert(
+      { profile_id: userId, event_id: eventId, paper: DELETED_PAPER, items: [], updated_at: new Date().toISOString() },
+      { onConflict: 'profile_id,event_id' }
+    )
+    .select('id')
+  if (error) return { error }
+  // Supabase returns no rows (and no error) when a database rule blocks the change.
+  if (!data || data.length === 0) return { error: new Error('Your account is not allowed to change this page.') }
+  const paths = photoPaths(items)
+  // A leftover photo only wastes storage, so a failure here isn't shown.
+  if (paths.length > 0) await supabase.storage.from(PHOTO_BUCKET).remove(paths)
+  return { error: null }
 }

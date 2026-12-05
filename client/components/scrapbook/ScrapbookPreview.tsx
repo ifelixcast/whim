@@ -23,7 +23,8 @@ export default function ScrapbookPreview({ username }: { username: string | null
   useFocusEffect(
     useCallback(() => {
       if (!userId) return
-      loadScrapbookEntries(userId, MAX_PAGES).then(async (list) => {
+      loadScrapbookEntries(userId).then(async (all) => {
+        const list = all.filter((entry) => !entry.deleted).slice(0, MAX_PAGES)
         setEntries(list)
         setPhotoUrls(await signedPhotoUrls(list.flatMap((entry) => photoPaths(entry.items))))
       })

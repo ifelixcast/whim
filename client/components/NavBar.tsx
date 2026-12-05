@@ -24,7 +24,7 @@ const CREATE_ACTIVITY_ROUTE = 'create-activity'
 export default function NavBar({ state, descriptors, navigateToTab, insets }: BottomTabBarProps) {
   return (
     // Floats 16pt above the home indicator / bottom edge.
-    <View style={[styles.bar, { bottom: 16 + insets.bottom }]}>
+    <View style={[styles.bar, { bottom: insets.bottom -10}]}>
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key]
         // Only routes with an icon (plus the create activity button) get a tab.
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
-    height: 74,
+    height: 70,
     borderRadius: 30,
     flexDirection: 'row',
     alignItems: 'center',

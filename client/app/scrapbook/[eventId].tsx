@@ -15,6 +15,7 @@ import PageCanvas, { ItemChange } from '../../components/scrapbook/PageCanvas'
 import { PickerSheet, TextDraft, TextSheet } from '../../components/scrapbook/Sheets'
 import {
   DEFAULT_PAPER,
+  DELETED_PAPER,
   PAGE,
   PAPERS,
   PHOTO_BUCKET,
@@ -92,7 +93,8 @@ export default function ScrapbookPageEditor() {
       .eq('profile_id', userId)
       .eq('event_id', eventId)
       .maybeSingle()
-    const loaded: Page = saved
+    // A deleted page opens as a fresh one.
+    const loaded: Page = saved && saved.paper !== DELETED_PAPER
       ? { paper: saved.paper, items: saved.items ?? [] }
       : { paper: DEFAULT_PAPER, items: defaultItems(event.title) }
     setPage(loaded)
