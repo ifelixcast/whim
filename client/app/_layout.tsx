@@ -95,6 +95,7 @@ function RootNavigator() {
       {/* Logged out: only the sign-in screen */}
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="create-account" />
       </Stack.Protected>
     </Stack>
   )
