@@ -50,3 +50,20 @@ export function makeMockEvents(center: Point): MapEvent[] {
     longitude: center.longitude + event.lng,
   }))
 }
+// Extra busy areas around Boston, drawn with the same coral glow. size = how many fake people.
+export const BUSY_AREAS = [
+  { latitude: 42.3555, longitude: -71.0605, size: 15 }, // Downtown Crossing (small)
+  { latitude: 42.3734, longitude: -71.119, size: 40 }, // Harvard Square, Cambridge
+]
+
+// A crowd of fake people bunched around one spot.
+export function makeCrowdAt(center: Point, size: number): Point[] {
+  const people: Point[] = []
+  for (let i = 0; i < size; i++) {
+    people.push({
+      latitude: center.latitude + (Math.random() - 0.5) * 0.004,
+      longitude: center.longitude + (Math.random() - 0.5) * 0.004,
+    })
+  }
+  return people
+}

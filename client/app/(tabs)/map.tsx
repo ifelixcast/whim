@@ -10,7 +10,7 @@ import EventSheet, { SHEET_HEIGHT, SheetState } from '../../components/map/Event
 import EyeMarker from '../../components/map/EyeMarker'
 import { fetchFeaturedEvents } from '../../lib/eventbrite'
 import { FeedEvent } from '../../lib/mockFeedEvents'
-import { makeMockPeople, Point } from '../../lib/mockMapData'
+import { BUSY_AREAS, makeCrowdAt, makeMockPeople, Point } from '../../lib/mockMapData'
 import { colors } from '../../lib/theme'
 
 // The animated marker's TypeScript types are stricter than what it accepts at runtime.
@@ -123,7 +123,9 @@ export default function MapScreen() {
       setUserLocation(here)
       setEyeCoord(new AnimatedRegion({ ...here, latitudeDelta: 0, longitudeDelta: 0 }))
       setInitialRegion(regionForRadius(here, miles))
-      setCrowds(makeCrowds(makeMockPeople(here))) // FAKE people (see lib/mockMapData.ts)
+            // FAKE people: the crowds around you, plus extra busy areas (Downtown Crossing, Newbury St).
+      const extraPeople = BUSY_AREAS.flatMap((area) => makeCrowdAt(area, area.size))
+      setCrowds(makeCrowds([...makeMockPeople(here), ...extraPeople])) // FAKE people (see lib/mockMapData.ts)
     }
     centerOnUser()
 
