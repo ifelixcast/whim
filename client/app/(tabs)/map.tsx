@@ -1,31 +1,41 @@
-// Map tab: Apple map centered on the user, with Apple pins for events,
-// a full-map heat wash, the user's marker, and a popup when a pin is tapped.
+// Map tab: Apple map centered on the user, with Eventbrite events as pins,
+// a full-map heat wash, a blinking eye for the user that hops to the event you tap,
+// and a half-screen sheet with the event's details.
 import * as Location from 'expo-location'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
-import MapView, { Circle, Marker } from 'react-native-maps'
-import { makeMockEvents, makeMockPeople, MapEvent, Point } from '../../lib/mockMapData'
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import MapView, { AnimatedRegion, Circle, Marker, MarkerAnimated } from 'react-native-maps'
+import EventSheet, { SHEET_HEIGHT, SheetState, TAB_BAR_SPACE } from '../../components/map/EventSheet'
+import EyeMarker from '../../components/map/EyeMarker'
+import { fetchFeaturedEvents } from '../../lib/eventbrite'
+import { FeedEvent } from '../../lib/mockFeedEvents'
+import { makeMockPeople, Point } from '../../lib/mockMapData'
 import { colors } from '../../lib/theme'
+
+// The animated marker's TypeScript types are stricter than what it accepts at runtime.
+const AnimatedMarker = MarkerAnimated as any
 
 const TEAL = '#0F7C7A'
 const PAPER = '#F3F5F1'
+const CREAM = '#F7EBCB'
 const SHEET = '#FAFBF8'
 const INK = '#14303A'
 const MUTED = '#4E6670'
 const LINE = '#D5DDD9'
 
-// Heat color (#EEDC9A) as red, green, blue numbers.
-const HEAT_RGB = '246, 38, 129'
-
-// Your photo on the map. Paste an image link here, or leave it empty to show "You".
-const MY_PHOTO_URL = ''
+// Heat color: coral, as red, green, blue numbers.
+const HEAT_RGB = '232, 93, 74'
 
 const DISTANCE_OPTIONS = [1, 5, 10]
 
 // How zoomed in the map is. Smaller = closer in.
 const ZOOM_FACTOR = 0.9
 
-// HEAT SETTINGS (stronger than before, since #EEDC9A is a light color)
+// When you tap an event: how close to zoom in, and how far down the top controls reach.
+const EVENT_ZOOM = 0.012
+const CONTROLS_BOTTOM = 100
+
+// HEAT SETTINGS
 const WASH_OPACITY = 0.0 // light tint over the whole map
 const WASH_RADIUS_METERS = 50_000
 const CROWD_RADIUS_METERS = 350 // people this close together count as one crowd
@@ -84,8 +94,13 @@ export default function MapScreen() {
   const [userLocation, setUserLocation] = useState<Point | null>(null)
   const [initialRegion, setInitialRegion] = useState<typeof FALLBACK_REGION | null>(null)
   const [crowds, setCrowds] = useState<Crowd[]>([])
-  const [events, setEvents] = useState<MapEvent[]>([])
-  const [selectedEvent, setSelectedEvent] = useState<MapEvent | null>(null)
+  const [events, setEvents] = useState<FeedEvent[]>([])
+  const [selectedEvent, setSelectedEvent] = useState<FeedEvent | null>(null)
+  const [sheet, setSheet] = useState<SheetState>('closed')
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 })
+  // The eye's position on the map (animatable), and a counter that makes it double-blink when it lands.
+  const [eyeCoord, setEyeCoord] = useState<AnimatedRegion | null>(null)
+  const [eyeLanded, setEyeLanded] = useState(0)
 
   // When the screen opens: ask for location, center the map, load events and heat.
   useEffect(() => {
@@ -104,11 +119,16 @@ export default function MapScreen() {
         longitude: position.coords.longitude,
       }
       setUserLocation(here)
+      setEyeCoord(new AnimatedRegion({ ...here, latitudeDelta: 0, longitudeDelta: 0 }))
       setInitialRegion(regionForRadius(here, miles))
       setCrowds(makeCrowds(makeMockPeople(here))) // FAKE people (see lib/mockMapData.ts)
-      setEvents(makeMockEvents(here)) // FAKE events (see lib/mockMapData.ts)
     }
     centerOnUser()
+
+    // Real events from Eventbrite. Online events (no venue location) are skipped.
+    fetchFeaturedEvents()
+      .then((loaded) => setEvents(loaded.filter((e) => e.latitude && e.longitude)))
+      .catch((error) => console.warn('Eventbrite load failed:', error))
   }, [])
 
   // Pick a distance: update it and zoom the map to fit.
@@ -118,6 +138,58 @@ export default function MapScreen() {
       mapRef.current?.animateToRegion(regionForRadius(userLocation, newMiles), 400)
     }
   }
+
+  // Zoom to an event and place it in the middle of the space above the sheet.
+  function focusEvent(event: FeedEvent) {
+    const { width, height } = mapSize
+    if (!width || !height) return
+    const latitudeDelta = EVENT_ZOOM
+    const longitudeDelta = latitudeDelta / Math.cos((event.latitude! * Math.PI) / 180)
+
+    // The phone screen is taller than it is wide, so the map actually shows more
+    // latitude top-to-bottom than latitudeDelta. This is the real top-to-bottom span.
+    const visibleLatitudeSpan = latitudeDelta * (height / width)
+
+    // Where the sheet's top edge will be, and the middle of the visible map above it.
+    const sheetTop = height - TAB_BAR_SPACE - SHEET_HEIGHT
+    const targetY = (CONTROLS_BOTTOM + sheetTop) / 2
+
+    // Shift the map's center down so the event appears at targetY instead of the screen's middle.
+    const pixelsAboveCenter = height / 2 - targetY
+    const latitudeShift = (pixelsAboveCenter / height) * visibleLatitudeSpan
+
+    mapRef.current?.animateToRegion(
+      {
+        latitude: event.latitude! - latitudeShift,
+        longitude: event.longitude!,
+        latitudeDelta,
+        longitudeDelta,
+      },
+      450
+    )
+  }
+
+  // Glide the eye to a spot on the map, then double-blink when it lands.
+  function moveEye(to: Point) {
+    if (!eyeCoord) return
+    eyeCoord
+      .timing({
+        latitude: to.latitude,
+        longitude: to.longitude,
+        latitudeDelta: 0,
+        longitudeDelta: 0,
+        duration: 550,
+        useNativeDriver: false,
+        toValue: 0,
+      } as any)
+      .start(() => setEyeLanded((count) => count + 1))
+  }
+
+  // When the sheet fully closes, send the eye back home to your real location.
+  useEffect(() => {
+    if (sheet === 'closed' && userLocation) moveEye(userLocation)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet])
 
   // Show a spinner until we know where to center.
   if (!initialRegion) {
@@ -136,9 +208,10 @@ export default function MapScreen() {
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
+        onLayout={(e) => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         onPress={(e) => {
-          // Tapping empty map closes the popup (taps on pins are ignored here).
-          if (e.nativeEvent.action !== 'marker-press') setSelectedEvent(null)
+          // Tapping empty map shrinks the sheet to its title bar (taps on pins are ignored here).
+          if (e.nativeEvent.action !== 'marker-press' && sheet === 'half') setSheet('bar')
         }}
       >
         {/* Heat, part 1: a light tint over the whole map */}
@@ -174,28 +247,45 @@ export default function MapScreen() {
           })
         })}
 
-        {/* Event pins: regular Apple map pins. Tap one to open the popup. */}
-        {events.map((event) => (
-          <Marker
-            key={event.id}
-            coordinate={{ latitude: event.latitude, longitude: event.longitude }}
-            onPress={() => setSelectedEvent(event)}
-          />
-        ))}
+        {/* Event pins: teal ovals at each event's real venue. The selected one is bigger. */}
+        {events.map((event) => {
+          const isSelected = selectedEvent?.id === event.id && sheet !== 'closed'
+          return (
+            <Marker
+              key={event.id}
+              coordinate={{ latitude: event.latitude!, longitude: event.longitude! }}
+              anchor={{ x: 0.5, y: 0.5 }}
+              onPress={() => {
+                setSelectedEvent(event)
+                setSheet('half')
+                focusEvent(event)
+                moveEye({ latitude: event.latitude!, longitude: event.longitude! })
+              }}
+              accessibilityLabel={event.title}
+            >
+              <View style={[styles.oval, isSelected && styles.ovalSelected]} />
+            </Marker>
+          )
+        })}
 
-        {/* You */}
-        {userLocation && (
-          <Marker key="you" coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
-            <View style={styles.youRing}>
-              {MY_PHOTO_URL ? (
-                <Image source={{ uri: MY_PHOTO_URL }} style={styles.youPhoto} />
-              ) : (
-                <View style={[styles.youPhoto, styles.youPlaceholder]}>
-                  <Text style={styles.youText}>You</Text>
-                </View>
-              )}
-            </View>
+        {/* Your real location: a small teal dot, shown while the eye is off visiting an event. */}
+        {userLocation && sheet !== 'closed' && (
+          <Marker key="home" coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
+            <View style={styles.homeDot} />
           </Marker>
+        )}
+
+        {/* You: the blinking eye. It glides to the event you tap and back home when you close it. */}
+        {eyeCoord && (
+          <AnimatedMarker
+            key="you"
+            coordinate={eyeCoord}
+            anchor={{ x: 0.5, y: 0.55 }}
+            tracksViewChanges
+            zIndex={10}
+          >
+            <EyeMarker landedAt={eyeLanded} />
+          </AnimatedMarker>
         )}
       </MapView>
 
@@ -228,22 +318,8 @@ export default function MapScreen() {
         />
       </View>
 
-      {/* Event popup (blank for now) */}
-      {selectedEvent && (
-        <View style={styles.popup}>
-          <View style={styles.popupTop}>
-            <Text style={styles.popupTitle}>{selectedEvent.title}</Text>
-            <Pressable
-              onPress={() => setSelectedEvent(null)}
-              hitSlop={12}
-              accessibilityLabel="Close event details"
-            >
-              <Text style={styles.popupClose}>✕</Text>
-            </Pressable>
-          </View>
-          {/* TODO: event details, join button, etc. */}
-        </View>
-      )}
+      {/* Half-screen event sheet */}
+      <EventSheet event={selectedEvent} state={sheet} onStateChange={setSheet} />
     </View>
   )
 }
@@ -253,16 +329,23 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
 
-  youRing: {
-    padding: 2,
-    backgroundColor: PAPER,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: INK,
+  oval: {
+    width: 34,
+    height: 21,
+    borderRadius: 999,
+    backgroundColor: TEAL,
+    borderWidth: 2.5,
+    borderColor: CREAM,
   },
-  youPhoto: { width: 36, height: 36, borderRadius: 18 },
-  youPlaceholder: { backgroundColor: INK, alignItems: 'center', justifyContent: 'center' },
-  youText: { color: PAPER, fontSize: 11, fontWeight: '600' },
+  ovalSelected: { width: 44, height: 27 },
+  homeDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: TEAL,
+    borderWidth: 2,
+    borderColor: CREAM,
+  },
 
   distancePicker: {
     position: 'absolute',
@@ -295,20 +378,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   heatLabel: { color: INK, fontSize: 13, fontWeight: '500' },
-
-  popup: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 16,
-    minHeight: 140,
-    backgroundColor: SHEET,
-    borderColor: LINE,
-    borderWidth: 1,
-    borderRadius: 4,
-    padding: 14,
-  },
-  popupTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  popupTitle: { color: INK, fontSize: 18, fontWeight: '600', flexShrink: 1 },
-  popupClose: { color: MUTED, fontSize: 18 },
 })

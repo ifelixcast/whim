@@ -65,6 +65,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stats, setStats] = useState<ProfileStats | null>(null)
   const [rank, setRank] = useState<number | null>(null)
+  const [friendCount, setFriendCount] = useState(0)
   const [joined, setJoined] = useState<JoinedEvent[]>([])
   // Whether the small "..." menu (Sign out) is showing.
   const [menuOpen, setMenuOpen] = useState(false)
@@ -89,6 +90,13 @@ export default function ProfileScreen() {
       .eq('profile_id', userId)
       .maybeSingle()
     setRank(rankRow?.rank ?? null)
+
+    // How many accepted friends you have (RLS only returns rows you're part of).
+    const { count } = await supabase
+      .from('friendships')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'accepted')
+    setFriendCount(count ?? 0)
 
     // Events you're currently in (not ones you left), most recently joined first.
     const { data: joinedRows } = await supabase
@@ -205,6 +213,21 @@ export default function ProfileScreen() {
               {/* TODO: no attendance history yet to compute "Shows up", so everyone is "New". */}
               <Stat value="New" label="Shows up" />
             </Frosted>
+
+            {/* Friends: opens the friends screen (search, requests, your friends). */}
+            <Pressable
+              onPress={() => router.push('/profile/friends')}
+              accessibilityRole="button"
+              accessibilityLabel="Friends"
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <Frosted radius={20} blurTarget={blurTarget} style={styles.into}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.monoLabel}>Friends</Text>
+                  <Text style={styles.linkText}>{friendCount === 1 ? '1 friend ›' : `${friendCount} friends ›`}</Text>
+                </View>
+              </Frosted>
+            </Pressable>
 
             {/* 2. Interests, on one scrollable line. */}
             <Frosted radius={20} blurTarget={blurTarget} style={styles.into}>

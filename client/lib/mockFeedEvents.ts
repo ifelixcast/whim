@@ -2,6 +2,8 @@
 // Delete this file once the feed loads events from Supabase.
 
 export type FeedEvent = {
+   latitude?: number
+  longitude?: number
   id: string
   title: string
   when: string

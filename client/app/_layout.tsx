@@ -70,6 +70,8 @@ function RootNavigator() {
         <Stack.Screen name="profile/edit" />
         <Stack.Screen name="profile/interests" />
         <Stack.Screen name="profile/leaderboard" />
+        <Stack.Screen name="profile/friends" />
+        <Stack.Screen name="chat/[friendId]" />
         {/* New whim: opened by the orange + in the tab bar, slides up as a modal. */}
         <Stack.Screen name="create" options={{ presentation: 'modal' }} />
         {/* Scrapbook: the list of pages (opened from the You tab), and the page editor. */}
