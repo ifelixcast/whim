@@ -1,7 +1,8 @@
 // Half-screen event sheet for the map.
-// Three positions: 'half' (a little over half the screen), 'bar' (just the title and Join), 'closed' (off screen).
+// Three positions: 'half' (half the screen), 'bar' (just the title and Join), 'closed' (off screen).
 // Drag the top (handle + header) up or down to move between them, or tap the handle to toggle.
-// The Eventbrite event page scrolls inside, below the header.
+// The Eventbrite event page scrolls inside, below the header. The X closes it.
+// The map hides the bottom tab bar while the sheet is open, so the sheet sits right at the bottom.
 import { useEffect, useRef } from 'react'
 import { Animated, Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { WebView } from 'react-native-webview'
@@ -15,15 +16,14 @@ const INK = '#14303A'
 const MUTED = '#4E6670'
 const LINE = '#D5DDD9'
 
-export const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.55) // a little over half
-export const TAB_BAR_SPACE = 90 // room for the bottom tab bar (Home, Map, +...), so the sheet sits above it
+export const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.5) // half the screen
 const TOP_HEIGHT = 92 // handle + header, the part still visible as a "bar"
 
 // How far the sheet is pushed down (0 = fully up).
 const OFFSET: Record<SheetState, number> = {
   half: 0,
   bar: SHEET_HEIGHT - TOP_HEIGHT,
-  closed: SHEET_HEIGHT + TAB_BAR_SPACE + 24,
+  closed: SHEET_HEIGHT + 24,
 }
 const ORDER: SheetState[] = ['half', 'bar', 'closed']
 
@@ -114,6 +114,17 @@ export default function EventSheet({ event, state, onStateChange }: Props) {
           >
             <Text style={styles.joinText}>Join</Text>
           </Pressable>
+
+          {/* Close */}
+          <Pressable
+            onPress={() => onChangeRef.current('closed')}
+            hitSlop={12}
+            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Close event details"
+          >
+            <Text style={styles.closeText}>✕</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -134,7 +145,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: TAB_BAR_SPACE,
+    bottom: 0,
     backgroundColor: SHEET_BG,
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
@@ -158,6 +169,8 @@ const styles = StyleSheet.create({
   meta: { color: MUTED, fontSize: 13, marginTop: 3 },
   join: { backgroundColor: TEAL, borderRadius: 4, paddingVertical: 9, paddingHorizontal: 18 },
   joinText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  close: { paddingHorizontal: 2 },
+  closeText: { color: MUTED, fontSize: 18 },
   pressed: { opacity: 0.85 },
   web: { flex: 1 },
   noPage: { alignItems: 'center', justifyContent: 'center' },

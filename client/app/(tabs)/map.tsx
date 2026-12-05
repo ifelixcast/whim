@@ -1,11 +1,12 @@
 // Map tab: Apple map centered on the user, with Eventbrite events as pins,
 // a full-map heat wash, a blinking eye for the user that hops to the event you tap,
-// and a half-screen sheet with the event's details.
+// and a half-screen sheet with the event's details (the tab bar hides while it's open).
 import * as Location from 'expo-location'
+import { useNavigation } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import MapView, { AnimatedRegion, Circle, Marker, MarkerAnimated } from 'react-native-maps'
-import EventSheet, { SHEET_HEIGHT, SheetState, TAB_BAR_SPACE } from '../../components/map/EventSheet'
+import EventSheet, { SHEET_HEIGHT, SheetState } from '../../components/map/EventSheet'
 import EyeMarker from '../../components/map/EyeMarker'
 import { fetchFeaturedEvents } from '../../lib/eventbrite'
 import { FeedEvent } from '../../lib/mockFeedEvents'
@@ -89,6 +90,7 @@ function makeCrowds(people: Point[]): Crowd[] {
 
 export default function MapScreen() {
   const mapRef = useRef<MapView>(null)
+  const navigation = useNavigation()
   const [showHeat, setShowHeat] = useState(true)
   const [miles, setMiles] = useState(5)
   const [userLocation, setUserLocation] = useState<Point | null>(null)
@@ -151,7 +153,7 @@ export default function MapScreen() {
     const visibleLatitudeSpan = latitudeDelta * (height / width)
 
     // Where the sheet's top edge will be, and the middle of the visible map above it.
-    const sheetTop = height - TAB_BAR_SPACE - SHEET_HEIGHT
+    const sheetTop = height - SHEET_HEIGHT
     const targetY = (CONTROLS_BOTTOM + sheetTop) / 2
 
     // Shift the map's center down so the event appears at targetY instead of the screen's middle.
@@ -191,6 +193,11 @@ export default function MapScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet])
 
+  // Hide the bottom tab bar while the sheet is open; bring it back when it closes.
+  useEffect(() => {
+    navigation.setOptions({ tabBarStyle: sheet === 'closed' ? undefined : { display: 'none' } } as any)
+  }, [sheet, navigation])
+
   // Show a spinner until we know where to center.
   if (!initialRegion) {
     return (
@@ -210,8 +217,8 @@ export default function MapScreen() {
         initialRegion={initialRegion}
         onLayout={(e) => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         onPress={(e) => {
-          // Tapping empty map shrinks the sheet to its title bar (taps on pins are ignored here).
-          if (e.nativeEvent.action !== 'marker-press' && sheet === 'half') setSheet('bar')
+          // Tapping empty map closes the sheet (taps on pins are ignored here).
+          if (e.nativeEvent.action !== 'marker-press' && sheet !== 'closed') setSheet('closed')
         }}
       >
         {/* Heat, part 1: a light tint over the whole map */}
@@ -255,6 +262,7 @@ export default function MapScreen() {
               key={event.id}
               coordinate={{ latitude: event.latitude!, longitude: event.longitude! }}
               anchor={{ x: 0.5, y: 0.5 }}
+              zIndex={isSelected ? 2 : 1}
               onPress={() => {
                 setSelectedEvent(event)
                 setSheet('half')
@@ -270,19 +278,20 @@ export default function MapScreen() {
 
         {/* Your real location: a small teal dot, shown while the eye is off visiting an event. */}
         {userLocation && sheet !== 'closed' && (
-          <Marker key="home" coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }}>
+          <Marker key="home" coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }} zIndex={1}>
             <View style={styles.homeDot} />
           </Marker>
         )}
 
-        {/* You: the blinking eye. It glides to the event you tap and back home when you close it. */}
+        {/* You: the blinking eye. It glides to the event you tap and back home when you close it.
+            Its zIndex goes up each time it lands, so the map always redraws it on top of the oval. */}
         {eyeCoord && (
           <AnimatedMarker
             key="you"
-            coordinate={eyeCoord}
+            coordinate={eyeCoord as any}
             anchor={{ x: 0.5, y: 0.55 }}
             tracksViewChanges
-            zIndex={10}
+            zIndex={1000 + eyeLanded}
           >
             <EyeMarker landedAt={eyeLanded} />
           </AnimatedMarker>
