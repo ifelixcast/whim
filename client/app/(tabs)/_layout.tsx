@@ -17,7 +17,8 @@ export default function TabsLayout() {
       {/* Order matches the Figma tab bar: Home, Map, +, Inbox, You.
           "create-activity" is the orange + button, so its title only shows in that screen's top bar.
           "profile" draws its own green header, so the default top bar is hidden there. */}
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      {/* Home draws its own teal hero instead of the default top bar. */}
+      <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false }} />
       <Tabs.Screen name="map" options={{ title: 'Map' }} />
       <Tabs.Screen name="create-activity" options={{ title: 'Start an activity' }} />
       <Tabs.Screen name="inbox" options={{ title: 'Inbox' }} />
