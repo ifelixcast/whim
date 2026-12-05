@@ -31,6 +31,27 @@ export type ProfileStats = {
   events_attended: number
 }
 
+// A friend request or friendship between two people (the "friendships" table,
+// see server/supabase/friends.sql). 'accepted' means they're friends.
+export type FriendshipStatus = 'pending' | 'accepted'
+export type Friendship = {
+  id: number
+  requester_id: string // who sent the request
+  addressee_id: string // who answers it
+  status: FriendshipStatus
+  created_at: string
+}
+
+// A direct message between two friends (the "direct_messages" table, see server/supabase/messages.sql).
+export type Message = {
+  id: number
+  sender_id: string
+  recipient_id: string
+  body: string
+  created_at: string
+  read_at: string | null // null until the recipient opens the chat
+}
+
 // A saved location events can happen at (the "places" table).
 export type Place = {
   id: number
