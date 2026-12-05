@@ -18,6 +18,14 @@ import { Jost_700Bold } from '@expo-google-fonts/jost'
 import { SpaceMono_400Regular, SpaceMono_700Bold } from '@expo-google-fonts/space-mono'
 import { Gaegu_700Bold } from '@expo-google-fonts/gaegu'
 import { DMSerifDisplay_400Regular } from '@expo-google-fonts/dm-serif-display'
+import { Caprasimo_400Regular } from '@expo-google-fonts/caprasimo'
+import {
+  SchibstedGrotesk_400Regular,
+  SchibstedGrotesk_500Medium,
+  SchibstedGrotesk_600SemiBold,
+  SchibstedGrotesk_700Bold,
+  SchibstedGrotesk_800ExtraBold,
+} from '@expo-google-fonts/schibsted-grotesk'
 import { AuthProvider, useAuth } from '../context/AuthContext'
 import Splash from '../components/Splash'
 
@@ -48,6 +56,13 @@ function RootNavigator() {
     // Scrapbook text styles.
     Gaegu_700Bold,
     DMSerifDisplay_400Regular,
+    // Home tab: chunky display (Caprasimo) and the UI text (Schibsted Grotesk).
+    Caprasimo_400Regular,
+    SchibstedGrotesk_400Regular,
+    SchibstedGrotesk_500Medium,
+    SchibstedGrotesk_600SemiBold,
+    SchibstedGrotesk_700Bold,
+    SchibstedGrotesk_800ExtraBold,
   })
 
   // Still starting up: show the splash, then hide the native one once ours has drawn.

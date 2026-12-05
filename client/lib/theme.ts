@@ -120,6 +120,36 @@ export const detailColors = {
   urgent: '#C2412D', // timer color in the last 10 minutes
 }
 
+// Home tab: a printed-flyer look. Flat colors on warm paper, dark teal "ink" for text, outlines
+// and hard shadows, butter for highlights, and coral (the + button's orange) for the main actions.
+export const homeColors = {
+  page: '#F5EFE3', // warm paper
+  paper: '#FFFCF5', // cards
+  ink: '#0E2E2B', // text, outlines, hard shadows
+  line: 'rgba(14,46,43,0.14)',
+  muted: '#55665F',
+  teal: '#008570', // brand.green
+  deepTeal: '#0B5F5C', // brand.deepTeal
+  mint: '#D7EFE6',
+  butter: '#FFEFAA', // logo color
+  cream: '#F7F0E6',
+  coral: '#E4502A', // same orange as the + button
+}
+
+// Home tab fonts: Caprasimo (chunky, soft-edged, like the hand-inked logo) for headlines and
+// standalone numbers, Schibsted Grotesk for everything you read (ExtraBold capitals for small
+// labels like "23 MIN LEFT"), and Gaegu for the odd handwritten note. All loaded in client/app/_layout.tsx.
+export const homeFonts = {
+  display: 'Caprasimo_400Regular',
+  regular: 'SchibstedGrotesk_400Regular',
+  medium: 'SchibstedGrotesk_500Medium',
+  semiBold: 'SchibstedGrotesk_600SemiBold',
+  bold: 'SchibstedGrotesk_700Bold',
+  extraBold: 'SchibstedGrotesk_800ExtraBold',
+  label: 'SchibstedGrotesk_800ExtraBold', // small capital labels
+  hand: 'Gaegu_700Bold',
+}
+
 // Avatar background colors (from whim-prototype.html); each person gets one based on their id.
 export const avatarColors = ['#FFC1A6', '#B9E3FF', '#C9F0C1', '#FFE08A', '#E3C9FF', '#FFB8C8', '#A9EBDF', '#F5D6B0']
 
