@@ -86,9 +86,9 @@ export default function ProfileScreen() {
     const { data: statsRow } = await supabase.from('profile_stats').select('*').eq('id', userId).single()
     setStats(statsRow)
 
-    // Your row in the sidequest leaderboard; there's none until you've been to or hosted something.
+    // Your rank among you and your friends (the friends_leaderboard view).
     const { data: rankRow } = await supabase
-      .from('sidequest_leaderboard')
+      .from('friends_leaderboard')
       .select('rank')
       .eq('profile_id', userId)
       .maybeSingle()
