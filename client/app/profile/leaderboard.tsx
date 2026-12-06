@@ -1,8 +1,11 @@
 // Leaderboard: opened from the rank bubble on the You tab.
-// Your rank and sidequest count on top, then the top 5 (yours highlighted). Shows sample rows
-// until anyone is on the real leaderboard, same as the original profile page did.
+// Two boards, picked with the dropdown: "Friends" (you and your friends, ranked among each other,
+// from the friends_leaderboard view) or "Everyone" (all users, from sidequest_leaderboard; top 10,
+// plus your own row if you're further down). You're shown as "You", highlighted.
+// Sidequests = activities you joined + activities you hosted, the same two numbers as on the
+// You tab. All real data; the views are in server/supabase/leaderboard.sql.
 import { ComponentRef, useCallback, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BlurTargetView } from 'expo-blur'
 import { useFocusEffect } from 'expo-router'
 import { ProfileStats, SidequestLeaderboardRow } from '../../../shared/types'
@@ -25,14 +28,8 @@ const GRADIENT = {
   fallback: { colors: ['#9DBA8C', '#A3BE8E', '#B3C8C6'], locations: [0, 0.55, 1] } as GradientFallback,
 }
 
-// Sample rows shown until the real leaderboard has anyone on it.
-const MOCK_LEADERBOARD: SidequestLeaderboardRow[] = [
-  { profile_id: 'mock-1', username: 'milo', name: 'Milo', sidequests_went_on: 18, rank: 1 },
-  { profile_id: 'mock-2', username: 'sasha', name: 'Sasha', sidequests_went_on: 15, rank: 2 },
-  { profile_id: 'mock-3', username: 'nora', name: 'Nora', sidequests_went_on: 12, rank: 3 },
-  { profile_id: 'mock-4', username: 'leo', name: 'Leo', sidequests_went_on: 9, rank: 4 },
-  { profile_id: 'mock-5', username: 'you', name: 'You', sidequests_went_on: 7, rank: 5 },
-]
+type Scope = 'friends' | 'everyone'
+const SCOPE_LABEL: Record<Scope, string> = { friends: 'Friends', everyone: 'Everyone' }
 
 export default function Leaderboard() {
   const { session } = useAuth()
@@ -40,36 +37,53 @@ export default function Leaderboard() {
   // The content the frosted card blurs on Android.
   const blurTarget = useRef<ComponentRef<typeof View>>(null)
   const [leaderboard, setLeaderboard] = useState<SidequestLeaderboardRow[]>([])
-  const [yourRow, setYourRow] = useState<SidequestLeaderboardRow | null>(null)
   const [stats, setStats] = useState<ProfileStats | null>(null)
 
-  // Fetches the top 5, your own row (you may be outside the top 5), and your counts as a fallback.
+  // Which board is showing, and whether the dropdown menu is open.
+  const [scope, setScope] = useState<Scope>('friends')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  // Your own row on the "Everyone" board when you're outside the top 10.
+  const [yourEveryoneRow, setYourEveryoneRow] = useState<SidequestLeaderboardRow | null>(null)
+
+  // Loads the picked board (reloads when you switch or come back to this screen), plus your own counts.
   useFocusEffect(
     useCallback(() => {
       if (!userId) return
-      supabase
-        .from('sidequest_leaderboard')
-        .select('*')
-        .order('sidequests_went_on', { ascending: false })
-        .limit(5)
-        .then(({ data, error }) => setLeaderboard(error || !data?.length ? MOCK_LEADERBOARD : (data as SidequestLeaderboardRow[])))
-      supabase
-        .from('sidequest_leaderboard')
-        .select('*')
-        .eq('profile_id', userId)
-        .maybeSingle()
-        .then(({ data }) => setYourRow((data as SidequestLeaderboardRow | null) ?? null))
-      supabase
-        .from('profile_stats')
-        .select('*')
-        .eq('id', userId)
-        .single()
-        .then(({ data }) => setStats(data))
-    }, [userId])
+      let stale = false
+      setLoaded(false)
+      const board =
+        scope === 'friends'
+          ? supabase.from('friends_leaderboard').select('*').order('rank').order('profile_id').limit(50)
+          : supabase.from('sidequest_leaderboard').select('*').order('rank').order('profile_id').limit(10)
+      Promise.all([
+        board,
+        supabase.from('profile_stats').select('*').eq('id', userId).single(),
+        scope === 'everyone'
+          ? supabase.from('sidequest_leaderboard').select('*').eq('profile_id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]).then(([rows, mine, you]) => {
+        if (stale) return // you switched boards while this was loading
+        setLeaderboard((rows.data ?? []) as SidequestLeaderboardRow[])
+        setStats(mine.data)
+        setYourEveryoneRow((you.data as SidequestLeaderboardRow | null) ?? null)
+        setLoaded(true)
+      })
+      return () => {
+        stale = true
+      }
+    }, [userId, scope])
   )
 
-  // Sidequests = activities attended + hosted; use your counts if you're not ranked yet.
-  const sidequests = yourRow?.sidequests_went_on ?? (stats?.events_attended ?? 0) + (stats?.events_hosted ?? 0)
+  // Sidequests = activities joined + activities hosted (your own counts, same as the You tab).
+  const sidequests = (stats?.events_attended ?? 0) + (stats?.events_hosted ?? 0)
+  const yourRow = leaderboard.find((entry) => entry.profile_id === userId) ?? yourEveryoneRow
+  const youInList = leaderboard.some((entry) => entry.profile_id === userId)
+
+  function pick(next: Scope) {
+    setMenuOpen(false)
+    if (next !== scope) setScope(next)
+  }
 
   return (
     <View style={styles.screen}>
@@ -78,31 +92,60 @@ export default function Leaderboard() {
         <ScrollView contentContainerStyle={styles.content}>
           <ScreenHeader title="Leaderboard" />
 
+          {/* Dropdown: pick which board to show. */}
+          <View style={styles.dropdown}>
+            <Pressable
+              onPress={() => setMenuOpen((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel={`Showing ${SCOPE_LABEL[scope]}. Change leaderboard`}
+              accessibilityState={{ expanded: menuOpen }}
+              style={styles.dropdownButton}
+            >
+              <Text style={styles.dropdownText}>{SCOPE_LABEL[scope]}</Text>
+              <Text style={styles.dropdownText}>{menuOpen ? '▴' : '▾'}</Text>
+            </Pressable>
+            {menuOpen ? (
+              <View style={styles.dropdownMenu}>
+                {(['friends', 'everyone'] as Scope[]).map((option) => (
+                  <Pressable
+                    key={option}
+                    onPress={() => pick(option)}
+                    accessibilityRole="menuitem"
+                    accessibilityState={{ selected: option === scope }}
+                    style={styles.dropdownItem}
+                  >
+                    <Text style={[styles.dropdownText, option === scope && styles.dropdownTextOn]}>{SCOPE_LABEL[option]}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
+
           <Frosted radius={20} blurTarget={blurTarget} style={styles.card}>
             <View style={styles.yourRank}>
-              <Text style={styles.yourRankLabel}>Your rank</Text>
-              <Text style={styles.yourRankValue}>#{yourRow?.rank ?? '—'}</Text>
-              <Text style={styles.yourRankCount}>{`${sidequests} sidequests`}</Text>
+              <Text style={styles.yourRankLabel}>{scope === 'friends' ? 'Your rank among friends' : 'Your rank'}</Text>
+              <Text style={styles.yourRankValue}>{yourRow ? `#${yourRow.rank}` : 'Unranked'}</Text>
+              <Text style={styles.yourRankCount}>{`${sidequests} ${sidequests === 1 ? 'sidequest' : 'sidequests'}`}</Text>
             </View>
 
-            {leaderboard.map((entry) => {
-              const isYou = entry.profile_id === userId
-              const displayName = entry.username ? `@${entry.username}` : entry.name || 'Unknown user'
-              return (
-                <View
-                  key={entry.profile_id}
-                  style={[styles.row, isYou && styles.rowYou]}
-                  accessible
-                  accessibilityLabel={`Rank ${entry.rank}, ${isYou ? 'you' : displayName}, ${entry.sidequests_went_on} sidequests`}
-                >
-                  <Text style={styles.rank}>#{entry.rank}</Text>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {isYou ? 'You' : displayName}
-                  </Text>
-                  <Text style={styles.count}>{entry.sidequests_went_on}</Text>
-                </View>
-              )
-            })}
+            {leaderboard.map((entry) => (
+              <Row key={entry.profile_id} entry={entry} isYou={entry.profile_id === userId} />
+            ))}
+
+            {/* Everyone board: your row under the top 10 when you're not in it. */}
+            {scope === 'everyone' && yourEveryoneRow && !youInList ? (
+              <>
+                <Text style={styles.gap}>···</Text>
+                <Row entry={yourEveryoneRow} isYou />
+              </>
+            ) : null}
+
+            {loaded && scope === 'friends' && leaderboard.length <= 1 ? (
+              <Text style={styles.empty}>Add friends from the You tab to compete with them.</Text>
+            ) : null}
+            {loaded && scope === 'everyone' && leaderboard.length === 0 ? (
+              <Text style={styles.empty}>No one is ranked yet. Join or host an activity to get on the board.</Text>
+            ) : null}
           </Frosted>
         </ScrollView>
       </BlurTargetView>
@@ -110,7 +153,56 @@ export default function Leaderboard() {
   )
 }
 
+// One leaderboard line. Your own is labelled "You" and highlighted.
+function Row({ entry, isYou }: { entry: SidequestLeaderboardRow; isYou: boolean }) {
+  const displayName = entry.username ? `@${entry.username}` : entry.name || 'Unknown user'
+  return (
+    <View
+      style={[styles.row, isYou && styles.rowYou]}
+      accessible
+      accessibilityLabel={`Rank ${entry.rank}, ${isYou ? 'you' : displayName}, ${entry.sidequests_went_on} sidequests`}
+    >
+      <Text style={styles.rank}>#{entry.rank}</Text>
+      <Text style={styles.name} numberOfLines={1}>
+        {isYou ? 'You' : displayName}
+      </Text>
+      <Text style={styles.count}>{entry.sidequests_went_on}</Text>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  gap: { textAlign: 'center', fontFamily: fonts.interBold, fontSize: 16, color: youColors.secondary },
+  dropdown: { alignSelf: 'flex-start', zIndex: 10 },
+  dropdownButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+  },
+  dropdownMenu: {
+    position: 'absolute',
+    top: 46,
+    left: 0,
+    minWidth: 140,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  dropdownItem: { paddingHorizontal: 16, paddingVertical: 11 },
+  dropdownText: { fontFamily: fonts.interRegular, fontSize: 15, color: youColors.ink },
+  dropdownTextOn: { fontFamily: fonts.interBold },
+  empty: { fontFamily: fonts.interRegular, fontSize: 14, color: youColors.secondary, paddingVertical: 8 },
   screen: { flex: 1, backgroundColor: youColors.page },
   content: { paddingHorizontal: 18, paddingBottom: 40, gap: 22 },
   card: { padding: 16, gap: 8 },
