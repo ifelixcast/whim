@@ -18,8 +18,18 @@ import { Jost_700Bold } from '@expo-google-fonts/jost'
 import { SpaceMono_400Regular, SpaceMono_700Bold } from '@expo-google-fonts/space-mono'
 import { Gaegu_700Bold } from '@expo-google-fonts/gaegu'
 import { DMSerifDisplay_400Regular } from '@expo-google-fonts/dm-serif-display'
+import { Caprasimo_400Regular } from '@expo-google-fonts/caprasimo'
+import {
+  SchibstedGrotesk_400Regular,
+  SchibstedGrotesk_500Medium,
+  SchibstedGrotesk_600SemiBold,
+  SchibstedGrotesk_700Bold,
+  SchibstedGrotesk_800ExtraBold,
+} from '@expo-google-fonts/schibsted-grotesk'
 import { AuthProvider, useAuth } from '../context/AuthContext'
+import { DarkModeProvider } from '../context/DarkModeContext'
 import Splash from '../components/Splash'
+import { scrapbookColors } from '../lib/theme'
 
 // Keep the native splash up until the JS copy of it has drawn, so the hand-off is seamless.
 SplashScreen.preventAutoHideAsync()
@@ -48,6 +58,13 @@ function RootNavigator() {
     // Scrapbook text styles.
     Gaegu_700Bold,
     DMSerifDisplay_400Regular,
+    // Home tab: chunky display (Caprasimo) and the UI text (Schibsted Grotesk).
+    Caprasimo_400Regular,
+    SchibstedGrotesk_400Regular,
+    SchibstedGrotesk_500Medium,
+    SchibstedGrotesk_600SemiBold,
+    SchibstedGrotesk_700Bold,
+    SchibstedGrotesk_800ExtraBold,
   })
 
   // Still starting up: show the splash, then hide the native one once ours has drawn.
@@ -71,13 +88,22 @@ function RootNavigator() {
         <Stack.Screen name="profile/interests" />
         <Stack.Screen name="profile/leaderboard" />
         <Stack.Screen name="profile/friends" />
+        <Stack.Screen name="profile/joined" />
         <Stack.Screen name="chat/[friendId]" />
         {/* New whim: opened by the orange + in the tab bar, slides up as a modal. */}
         <Stack.Screen name="create" options={{ presentation: 'modal' }} />
-        {/* Scrapbook: the list of pages (opened from the You tab), and the page editor. */}
+        {/* Scrapbook: the list of pages (opened from the You tab), and the page editor.
+            The header is solid (not see-through), so it never covers the top of the pages. */}
         <Stack.Screen
           name="scrapbook/index"
-          options={{ headerShown: true, title: 'Scrapbook', headerBackTitle: 'Back', headerShadowVisible: false }}
+          options={{
+            headerShown: true,
+            title: 'Scrapbook',
+            headerBackTitle: 'Back',
+            headerShadowVisible: false,
+            headerTransparent: false,
+            headerStyle: { backgroundColor: scrapbookColors.desk },
+          }}
         />
         <Stack.Screen
           name="scrapbook/[eventId]"
@@ -86,6 +112,8 @@ function RootNavigator() {
             title: 'Your page',
             headerBackTitle: 'Scrapbook',
             headerShadowVisible: false,
+            headerTransparent: false,
+            headerStyle: { backgroundColor: scrapbookColors.desk },
             // Turns off iOS swipe-back on this screen, so it can't steal drags on the page.
             gestureEnabled: false,
           }}
@@ -101,13 +129,15 @@ function RootNavigator() {
   )
 }
 
-// AuthProvider must wrap the navigator so useAuth() works on every screen.
+// AuthProvider must wrap the navigator so useAuth() works on every screen; DarkModeProvider does the same for useDarkMode().
 // GestureHandlerRootView lets react-native-gesture-handler work anywhere in the app (scrapbook pages use it).
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <RootNavigator />
+        <DarkModeProvider>
+          <RootNavigator />
+        </DarkModeProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   )

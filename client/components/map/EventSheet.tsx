@@ -1,8 +1,9 @@
 // Half-screen event sheet for the map.
-// Three positions: 'half' (a little over half the screen), 'bar' (just the title and Join), 'closed' (off screen).
+// Three positions: 'half' (half the screen), 'bar' (just the title and Join), 'closed' (off screen).
 // Drag the top (handle + header) up or down to move between them, or tap the handle to toggle.
-// The Eventbrite event page scrolls inside, below the header.
-import { useEffect, useRef } from 'react'
+// The Eventbrite event page scrolls inside, below the header. The X closes it.
+// The map hides the bottom tab bar while the sheet is open, so the sheet sits right at the bottom.
+import { useEffect, useRef, useState } from 'react'
 import { Animated, Dimensions, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { FeedEvent } from '../../lib/mockFeedEvents'
@@ -15,15 +16,14 @@ const INK = '#14303A'
 const MUTED = '#4E6670'
 const LINE = '#D5DDD9'
 
-export const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.55) // a little over half
-export const TAB_BAR_SPACE = 90 // room for the bottom tab bar (Home, Map, +...), so the sheet sits above it
-const TOP_HEIGHT = 92 // handle + header, the part still visible as a "bar"
+export const SHEET_HEIGHT = Math.round(Dimensions.get('window').height * 0.5) // half the screen
+const TOP_HEIGHT = 108 // handle + header, the part still visible as a "bar" (room for a 2-line title)
 
 // How far the sheet is pushed down (0 = fully up).
 const OFFSET: Record<SheetState, number> = {
   half: 0,
   bar: SHEET_HEIGHT - TOP_HEIGHT,
-  closed: SHEET_HEIGHT + TAB_BAR_SPACE + 24,
+  closed: SHEET_HEIGHT + 24,
 }
 const ORDER: SheetState[] = ['half', 'bar', 'closed']
 
@@ -35,6 +35,8 @@ type Props = {
 
 export default function EventSheet({ event, state, onStateChange }: Props) {
   const y = useRef(new Animated.Value(OFFSET.closed)).current
+  // Events you've joined (only remembered while the app is open, for now).
+  const [joinedIds, setJoinedIds] = useState<string[]>([])
 
   // Refs so the drag handler always sees the latest values.
   const stateRef = useRef(state)
@@ -79,6 +81,15 @@ export default function EventSheet({ event, state, onStateChange }: Props) {
 
   if (!event) return null
 
+  const isJoined = joinedIds.includes(event.id)
+
+  // Tap Join to join; tap Joined to undo.
+  function toggleJoin() {
+    if (!event) return
+    setJoinedIds((ids) => (ids.includes(event.id) ? ids.filter((id) => id !== event.id) : [...ids, event.id]))
+    // TODO: save the join once the team decides how outside events are stored.
+  }
+
   return (
     <Animated.View style={[styles.sheet, { height: SHEET_HEIGHT, transform: [{ translateY: y }] }]}>
       {/* Top part: drag this to move the sheet */}
@@ -94,7 +105,7 @@ export default function EventSheet({ event, state, onStateChange }: Props) {
 
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={styles.title} numberOfLines={2}>
               {event.title}
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
@@ -103,16 +114,26 @@ export default function EventSheet({ event, state, onStateChange }: Props) {
             </Text>
           </View>
 
-          {/* Join: placeholder for now */}
+          {/* Join / Joined */}
           <Pressable
-            onPress={() => {
-              // TODO: save the join once the team decides how outside events are stored.
-            }}
-            style={({ pressed }) => [styles.join, pressed && styles.pressed]}
+            onPress={toggleJoin}
+            style={({ pressed }) => [styles.join, isJoined && styles.joined, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`Join ${event.title}`}
+            accessibilityState={{ selected: isJoined }}
+            accessibilityLabel={isJoined ? `Joined ${event.title}. Tap to leave.` : `Join ${event.title}`}
           >
-            <Text style={styles.joinText}>Join</Text>
+            <Text style={[styles.joinText, isJoined && styles.joinedText]}>{isJoined ? 'Joined' : 'Join'}</Text>
+          </Pressable>
+
+          {/* Close */}
+          <Pressable
+            onPress={() => onChangeRef.current('closed')}
+            hitSlop={12}
+            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Close event details"
+          >
+            <Text style={styles.closeText}>✕</Text>
           </Pressable>
         </View>
       </View>
@@ -134,7 +155,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: TAB_BAR_SPACE,
+    bottom: 0,
     backgroundColor: SHEET_BG,
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
@@ -154,10 +175,14 @@ const styles = StyleSheet.create({
     borderColor: LINE,
   },
   headerText: { flex: 1 },
-  title: { color: INK, fontSize: 17, fontWeight: '600' },
+  title: { color: INK, fontSize: 16, lineHeight: 20, fontWeight: '600' },
   meta: { color: MUTED, fontSize: 13, marginTop: 3 },
-  join: { backgroundColor: TEAL, borderRadius: 4, paddingVertical: 9, paddingHorizontal: 18 },
+  join: { backgroundColor: TEAL, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 14 },
   joinText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  joined: { backgroundColor: SHEET_BG, borderWidth: 1.5, borderColor: TEAL, paddingVertical: 6.5, paddingHorizontal: 12.5 },
+  joinedText: { color: TEAL },
+  close: { paddingHorizontal: 2 },
+  closeText: { color: MUTED, fontSize: 18 },
   pressed: { opacity: 0.85 },
   web: { flex: 1 },
   noPage: { alignItems: 'center', justifyContent: 'center' },

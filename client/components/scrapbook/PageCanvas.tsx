@@ -2,6 +2,7 @@
 // text and scrap on it. Used read-only for the small previews on the Scrapbook list,
 // and editable on the page editor, Instagram-story style:
 //   - tap an item to select it, tap bare paper to deselect
+//   - tap the red × on the selected item's corner to delete it
 //   - drag with one finger to move
 //   - pinch to resize and twist two fingers to tilt (anywhere on the page, for the
 //     item under your fingers or the selected one)
@@ -27,6 +28,9 @@ const MIN_WIDTH = 20
 const MAX_WIDTH = 420
 // Extra margin around items when checking what a finger landed on, in page units.
 const TOUCH_SLOP = 8
+// The delete button on the selected item's corner, in screen points (plus extra room to hit it).
+const DELETE_SIZE = 28
+const DELETE_SLOP = 8
 
 // Position, size and tilt that gestures can change.
 export type ItemChange = Pick<ScrapbookItem, 'x' | 'y' | 'w' | 'rotation'> & { size?: number }
@@ -45,6 +49,8 @@ type Props = {
   onSelect?: (id: string | null) => void
   // Called many times during a gesture with the item's new position, size and tilt.
   onChangeItem?: (id: string, change: ItemChange) => void
+  // Called when the × on the selected item is tapped.
+  onDelete?: (id: string) => void
 }
 
 // What the current one- or two-finger gesture is doing to which item.
@@ -90,6 +96,18 @@ export default function PageCanvas(props: Props) {
       if (Math.abs(localX) <= w / 2 + TOUCH_SLOP && Math.abs(localY) <= h / 2 + TOUCH_SLOP) return item
     }
     return null
+  }
+
+  // Whether a point (in page units) is on the selected item's × button (its top-right corner, tilted with it).
+  function onDeleteButton(px: number, py: number) {
+    const { selectedId: selected, items: list, scale: s, onDelete } = latest.current
+    const item = onDelete ? list.find((entry) => entry.id === selected) : undefined
+    if (!item) return false
+    const { w, h } = sizes.current[item.id] ?? { w: item.w, h: item.w }
+    const angle = (item.rotation * Math.PI) / 180
+    const cornerX = item.x + w / 2 + (w / 2) * Math.cos(angle) + (h / 2) * Math.sin(angle)
+    const cornerY = item.y + h / 2 + (w / 2) * Math.sin(angle) - (h / 2) * Math.cos(angle)
+    return Math.hypot(px - cornerX, py - cornerY) <= (DELETE_SIZE / 2 + DELETE_SLOP) / s
   }
 
   // Starts (or joins) a gesture on the item under the finger. Two-finger gestures can also
@@ -160,6 +178,8 @@ export default function PageCanvas(props: Props) {
     enabled: editable,
     onActivate: (event) => {
       const s = latest.current.scale
+      const { selectedId: selected, onDelete } = latest.current
+      if (selected && onDelete && onDeleteButton(event.x / s, event.y / s)) return onDelete(selected)
       latest.current.onSelect?.(itemAt(event.x / s, event.y / s)?.id ?? null)
     },
   })
@@ -261,6 +281,11 @@ export default function PageCanvas(props: Props) {
         >
           <ItemContent item={item} scale={scale} photoUrl={item.kind === 'photo' ? photoUrls[item.path] : undefined} />
           {item.id === selectedId && editable ? <View style={styles.selection} /> : null}
+          {item.id === selectedId && editable && props.onDelete ? (
+            <View style={styles.deleteButton}>
+              <Text style={styles.deleteIcon}>×</Text>
+            </View>
+          ) : null}
         </View>
       ))}
     </View>
@@ -322,6 +347,22 @@ const styles = StyleSheet.create({
   textLabel: { backgroundColor: 'rgba(255, 255, 255, 0.72)', alignSelf: 'flex-start' },
   // Scrap artwork fills its item box.
   fill: { width: '100%', height: '100%' },
+  // Red × on the selected item's top-right corner (taps are caught by the page's tap gesture).
+  deleteButton: {
+    position: 'absolute',
+    top: -DELETE_SIZE / 2,
+    right: -DELETE_SIZE / 2,
+    width: DELETE_SIZE,
+    height: DELETE_SIZE,
+    borderRadius: DELETE_SIZE / 2,
+    backgroundColor: scrapbookColors.selection,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 2px 6px rgba(0, 0, 0, 0.3)',
+  },
+  deleteIcon: { color: '#FFFFFF', fontSize: 18, lineHeight: 20, fontFamily: fonts.bold },
   // Dashed outline around the selected item.
   selection: {
     position: 'absolute',

@@ -1,9 +1,12 @@
 // A white button showing a time ("06:00 PM") that opens the phone's time picker.
 // Android: the system clock dialog. iOS: a wheel that opens under the button; tap again to close it.
+// The wheel is always drawn light with dark numbers, so it stays readable when the phone is in dark mode.
 import { useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { fonts } from '../lib/theme'
+
+const INK = '#1C2420'
 
 type Props = {
   value: Date
@@ -41,7 +44,15 @@ export default function TimeButton({ value, onChange, accessibilityLabel }: Prop
         <Text style={styles.time}>{formatTime(value)}</Text>
       </Pressable>
       {open && Platform.OS === 'ios' ? (
-        <DateTimePicker value={value} mode="time" display="spinner" onValueChange={(_event, date) => onChange(date)} />
+        <DateTimePicker
+          value={value}
+          mode="time"
+          display="spinner"
+          themeVariant="light"
+          textColor={INK}
+          onValueChange={(_event, date) => onChange(date)}
+          style={styles.wheel}
+        />
       ) : null}
     </View>
   )
@@ -58,6 +69,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     justifyContent: 'center',
   },
-  time: { fontFamily: fonts.spaceMonoBold, fontSize: 16, color: '#1C2420' },
+  time: { fontFamily: fonts.spaceMonoBold, fontSize: 16, color: INK },
+  wheel: { height: 180 },
   pressed: { opacity: 0.75 },
 })

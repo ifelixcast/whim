@@ -1,5 +1,5 @@
 // Design tokens: colors, spacing and fonts shared across screens.
-// `colors` and `space` are the original placeholders, still used by Home, +, Map, Inbox
+// `colors` and `space` are the original placeholders, still used by +, Map, Inbox
 // and Edit profile; the groups below them come from the Figma designs.
 
 // Original placeholder colors (first starter code version).
@@ -118,6 +118,64 @@ export const detailColors = {
   sunSoft: '#FFF1D2', // safety note background
   sunInk: '#2B1D00', // text on the sun button
   urgent: '#C2412D', // timer color in the last 10 minutes
+}
+
+// Home tab: same look as the You tab. A green gradient bubble on top, cream cards with soft
+// shadows on the pale page, brown pill buttons, and the + button's orange only for urgent things.
+// Values are copied from youColors / whimColors / createColors so the screens stay in step.
+export const homeColors = {
+  page: '#F2F1EC', // youColors.page
+  paper: '#FFFBEF', // cards (whimColors.cream)
+  ink: '#1C2420', // youColors.ink
+  line: 'rgba(22,58,42,0.12)', // whimColors.divider
+  dashed: 'rgba(22,58,42,0.4)', // whimColors.dashed
+  muted: '#5A5F58', // youColors.secondary
+  green: '#1F5C46', // createColors.green: live labels, progress, "You're in"
+  sage: '#7EA46E', // youColors.ring: new-story rings, soft green fills
+  brown: '#4A2A22', // whimColors.brown: main buttons, the Start a whim card
+  brownText: '#F4EFE2', // whimColors.brownText
+  brownSecondary: '#E2D2BE', // whimColors.brownSecondary
+  butter: '#FFEFAA', // logo color
+  frosted: 'rgba(246,245,240,0.62)', // youColors.frosted
+  frostedBorder: 'rgba(255,255,255,0.55)', // youColors.frostedBorder
+  shadow: '#1E321E', // tabColors.shadow
+  coral: '#E4502A', // same orange as the + button; only for "ending soon"
+}
+
+export type HomeColors = typeof homeColors
+
+// Home tab (and Map controls) in dark mode: same keys, a near-black page, charcoal cards and
+// light text. Brown buttons, butter and the + orange stay the same.
+export const homeDarkColors: HomeColors = {
+  page: '#0B0B0C',
+  paper: '#18191A', // cards
+  ink: '#EDEDEA', // text
+  line: 'rgba(255,255,255,0.12)',
+  dashed: 'rgba(255,255,255,0.3)',
+  muted: '#9C9C98',
+  green: '#7EC49A', // lighter so it reads on black
+  sage: '#7EA46E',
+  brown: '#6A3D31', // a little lighter than in light mode so buttons stand out from the page
+  brownText: '#F4EFE2',
+  brownSecondary: '#E2D2BE',
+  butter: '#FFEFAA',
+  frosted: 'rgba(24,25,26,0.6)',
+  frostedBorder: 'rgba(255,255,255,0.1)',
+  shadow: '#000000',
+  coral: '#F0663F',
+}
+
+// Home tab fonts, the same families as the You tab: Space Mono Bold for names, titles and small
+// capital labels, Inter for everything you read, and Gaegu for the odd handwritten note.
+export const homeFonts = {
+  display: 'SpaceMono_700Bold',
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semiBold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
+  extraBold: 'Inter_700Bold',
+  label: 'SpaceMono_700Bold', // small capital labels
+  hand: 'Gaegu_700Bold',
 }
 
 // Avatar background colors (from whim-prototype.html); each person gets one based on their id.
