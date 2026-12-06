@@ -157,7 +157,8 @@ const useStyles = themed((c) =>
   },
   pressed: { opacity: 0.85 },
   // With a photo: clipped to the corners, white text, and the LIVE line on a frosted pill.
-  photoCard: { overflow: 'hidden', backgroundColor: c.ink },
+  // No borders (the green edge or the outline), so the photo reaches every edge of the card.
+  photoCard: { overflow: 'hidden', backgroundColor: c.ink, borderWidth: 0, borderLeftWidth: 0 },
   onPhoto: { color: '#FFFFFF' },
   onPhotoSoft: { color: 'rgba(255,255,255,0.85)' },
   livePill: {

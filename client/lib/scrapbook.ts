@@ -1,5 +1,6 @@
 // Everything the scrapbook needs that isn't a screen: the built-in papers, scraps,
 // fonts and ink colors, plus helpers for photo access and uploads.
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Alert, Linking } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import { supabase } from './supabase'
@@ -23,6 +24,9 @@ export const PAPERS: Record<string, { label: string; source: number; ink: string
   green: { label: 'Whim green', source: require('../assets/images/scrapbook/paper-green.svg'), ink: '#F7F0E6' },
 }
 export const DEFAULT_PAPER = 'grid'
+// Saved as a page's paper when you delete it, so its activity stops showing in your scrapbook.
+// (Deleting the row instead would just bring the activity back as a blank page.)
+export const DELETED_PAPER = 'deleted'
 
 // ---- Scraps (built-in stickers) ----
 // `aspect` is height / width of the artwork; `width` is its starting size in page units;
@@ -173,8 +177,10 @@ export function photoPaths(items: ScrapbookItem[]) {
 }
 
 // ---- Loading your pages ----
-// One entry per activity you joined or hosted (newest first), with your saved page for it,
-// or the default page if you haven't started one. Cancelled activities are left out.
+// One entry per activity you joined or hosted (newest first), with your saved page for it.
+// `started` is false when you haven't made a page for it yet (it shows as a blank page, and is
+// offered in the "New scrapbook" picker). `deleted` ones are hidden, and only offered in the picker.
+// Cancelled activities are left out.
 export type ScrapbookEntry = {
   eventId: number
   title: string
@@ -183,36 +189,96 @@ export type ScrapbookEntry = {
   paper: string
   items: ScrapbookItem[]
   started: boolean
+  deleted: boolean
 }
 
-export async function loadScrapbookEntries(userId: string, limit?: number): Promise<ScrapbookEntry[]> {
+// Deleted pages are also remembered on the phone (per user), so a delete always sticks here
+// even if saving the "deleted" marker to the database didn't go through.
+const hiddenKey = (userId: string) => `whim.scrapbook.hidden.${userId}`
+async function readHidden(userId: string) {
+  const saved = await AsyncStorage.getItem(hiddenKey(userId)).catch(() => null)
+  return new Set<number>(saved ? (JSON.parse(saved) as number[]) : [])
+}
+async function setHidden(userId: string, eventId: number, hidden: boolean) {
+  const ids = await readHidden(userId)
+  if (hidden) ids.add(eventId)
+  else ids.delete(eventId)
+  await AsyncStorage.setItem(hiddenKey(userId), JSON.stringify([...ids])).catch(() => {})
+}
+
+export async function loadScrapbookEntries(userId: string): Promise<ScrapbookEntry[]> {
   // Events you joined...
   const { data: joinedRows } = await supabase.from('event_buddies').select('event_id').eq('profile_id', userId)
   const joinedIds: number[] = (joinedRows ?? []).map((row) => row.event_id)
   // ...plus events you hosted.
   const filter = joinedIds.length > 0 ? `profile_id.eq.${userId},id.in.(${joinedIds.join(',')})` : `profile_id.eq.${userId}`
-  let query = supabase
+  const { data: events } = await supabase
     .from('events')
     .select('id, title, starts_at, profile_id, status')
     .or(filter)
     .neq('status', 'cancelled')
     .order('starts_at', { ascending: false })
-  if (limit) query = query.limit(limit)
-  const { data: events } = await query
 
   const { data: pages } = await supabase.from('scrapbook_pages').select('event_id, paper, items').eq('profile_id', userId)
   const pageByEvent = new Map<number, { paper: string; items: ScrapbookItem[] }>((pages ?? []).map((page) => [page.event_id, page]))
 
+  const hidden = await readHidden(userId)
   return (events ?? []).map((event) => {
     const page = pageByEvent.get(event.id)
+    const deleted = page?.paper === DELETED_PAPER || hidden.has(event.id)
     return {
       eventId: event.id,
       title: event.title,
       startsAt: event.starts_at,
       hosted: event.profile_id === userId,
-      paper: page?.paper ?? DEFAULT_PAPER,
-      items: page?.items ?? defaultItems(event.title),
-      started: !!page,
+      paper: page && !deleted ? page.paper : DEFAULT_PAPER,
+      items: page && !deleted ? page.items : defaultItems(event.title),
+      started: !!page && !deleted,
+      deleted,
     }
   })
+}
+
+// Makes a new page for an activity (grid paper with its title), when you ask for one.
+export async function createScrapbookPage(userId: string, eventId: number, title: string) {
+  await setHidden(userId, eventId, false)
+  // Upsert, so it also works for an activity whose page you deleted before.
+  return supabase.from('scrapbook_pages').upsert(
+    {
+      profile_id: userId,
+      event_id: eventId,
+      paper: DEFAULT_PAPER,
+      items: defaultItems(title),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'profile_id,event_id' }
+  )
+}
+
+// Deletes your page for an activity (and the photos on it) and hides the activity from your
+// scrapbook. You can make it again from "New scrapbook".
+export async function deleteScrapbookPage(userId: string, eventId: number, items: ScrapbookItem[]) {
+  // Hidden on this phone right away, whatever the database says.
+  await setHidden(userId, eventId, true)
+  const marker = { paper: DELETED_PAPER, items: [], updated_at: new Date().toISOString() }
+  // Mark your existing page as deleted...
+  const updated = await supabase
+    .from('scrapbook_pages')
+    .update(marker)
+    .eq('profile_id', userId)
+    .eq('event_id', eventId)
+    .select('id')
+  if (updated.error) return { error: updated.error }
+  // ...or, if you never started one, save a deleted marker so the activity stays out on other phones too.
+  if (!updated.data || updated.data.length === 0) {
+    const inserted = await supabase
+      .from('scrapbook_pages')
+      .insert({ ...marker, profile_id: userId, event_id: eventId })
+      .select('id')
+    if (inserted.error) return { error: inserted.error }
+  }
+  const paths = photoPaths(items)
+  // A leftover photo only wastes storage, so a failure here isn't shown.
+  if (paths.length > 0) await supabase.storage.from(PHOTO_BUCKET).remove(paths)
+  return { error: null }
 }

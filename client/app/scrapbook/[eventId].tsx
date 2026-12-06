@@ -1,10 +1,11 @@
 // Scrapbook page editor: one page for one event you attended.
 // Add photos from your phone, text in different fonts, built-in scraps, and pick the paper.
 // Tap something to select it, drag to move it, pinch to resize and twist to tilt
-// (see PageCanvas). The bar at the bottom has the rest: edit, frame, bring to front, delete.
+// (see PageCanvas). Tap the red × on a selected item to delete it. The bar at the bottom has the rest:
+// edit, frame, bring to front, delete.
 // Changes save automatically to the scrapbook_pages table (see server/supabase/scrapbook.sql).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as ImagePicker from 'expo-image-picker'
@@ -15,6 +16,7 @@ import PageCanvas, { ItemChange } from '../../components/scrapbook/PageCanvas'
 import { PickerSheet, TextDraft, TextSheet } from '../../components/scrapbook/Sheets'
 import {
   DEFAULT_PAPER,
+  DELETED_PAPER,
   PAGE,
   PAPERS,
   PHOTO_BUCKET,
@@ -92,7 +94,8 @@ export default function ScrapbookPageEditor() {
       .eq('profile_id', userId)
       .eq('event_id', eventId)
       .maybeSingle()
-    const loaded: Page = saved
+    // A deleted page opens as a fresh one.
+    const loaded: Page = saved && saved.paper !== DELETED_PAPER
       ? { paper: saved.paper, items: saved.items ?? [] }
       : { paper: DEFAULT_PAPER, items: defaultItems(event.title) }
     setPage(loaded)
@@ -267,13 +270,16 @@ export default function ScrapbookPageEditor() {
     )
   }
 
-  // Removes the selected item (and deletes the photo file, for photos).
-  function removeSelected() {
-    if (!selectedId || !page) return
-    const item = page.items.find((entry) => entry.id === selectedId)
+  // Removes an item (and deletes the photo file, for photos).
+  function removeItem(id: string) {
+    if (!page) return
+    const item = page.items.find((entry) => entry.id === id)
     if (item?.kind === 'photo') supabase.storage.from(PHOTO_BUCKET).remove([item.path])
-    change((current) => ({ ...current, items: current.items.filter((entry) => entry.id !== selectedId) }))
+    change((current) => ({ ...current, items: current.items.filter((entry) => entry.id !== id) }))
     setSelectedId(null)
+  }
+  function removeSelected() {
+    if (selectedId) removeItem(selectedId)
   }
 
   if (!page) {
@@ -305,16 +311,10 @@ export default function ScrapbookPageEditor() {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onChangeItem={changeFromGesture}
+            onDelete={removeItem}
           />
         </View>
       </View>
-
-      {/* Explains "Limit Access" once it's been chosen. */}
-      {limitedAccess ? (
-        <Text style={styles.notice}>
-          Whim! can only see the photos you chose. To pick from all of them, change Photos access in Settings.
-        </Text>
-      ) : null}
 
       {/* Bottom bar: tools for the selected item, or ways to add things. */}
       <View style={[styles.toolbar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -334,6 +334,14 @@ export default function ScrapbookPageEditor() {
             <AddButton icon="📄" label="Paper" onPress={() => setSheet('paper')} />
           </View>
         )}
+        {/* Explains "Limit Access" once it's been chosen, under the buttons; tap it to open Settings. */}
+        {limitedAccess ? (
+          <Pressable onPress={() => Linking.openSettings()} accessibilityRole="link">
+            <Text style={styles.notice}>
+              Whim! can only see the photos you chose. To pick from all of them, change Photos access in Settings.
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <TextSheet initial={textDraft} onCancel={() => setTextDraft(null)} onDone={finishText} />
@@ -403,7 +411,7 @@ const styles = StyleSheet.create({
     color: profileColors.slate,
     textAlign: 'center',
     paddingHorizontal: 24,
-    paddingBottom: 8,
+    paddingTop: 8,
   },
   // Bottom bar.
   toolbar: {

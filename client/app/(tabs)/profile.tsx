@@ -1,7 +1,7 @@
 // "You" tab: two gradient "bubbles" that scroll together.
 // Top bubble: your ID card (photo, name, @username, bio) and the Edit profile / Share / More buttons.
 // Bottom bubble: a frosted stats strip (rank, activities, hosted, shows up), your interests,
-// the events you've joined, and a row of your newest Scrapbook pages (the Scrapbook itself is a teammate's feature).
+// the events you've joined (tap for profile/joined), and a row of your newest Scrapbook pages (the Scrapbook itself is a teammate's feature).
 import { ComponentRef, useCallback, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 import { BlurTargetView } from 'expo-blur'
@@ -48,6 +48,9 @@ type JoinedEvent = {
     profiles: { name: string | null; username: string | null } | null
   } | null
 }
+
+// Height of one row in the Joined list (title + one line of details).
+const JOINED_ROW_HEIGHT = 62
 
 // "Expires in 12 min" while it's open, "Ended" after.
 function timeLabel(expiresAt: string) {
@@ -257,27 +260,44 @@ export default function ProfileScreen() {
               </ScrollView>
             </Frosted>
 
-            {/* Events you're in right now. */}
-            <Frosted radius={20} blurTarget={blurTarget} style={styles.joined}>
-              <Text style={styles.monoLabel} accessibilityRole="header">
-                Joined
-              </Text>
-              {joined.length === 0 ? (
-                <Text style={styles.joinedMeta}>You haven&apos;t joined anything yet.</Text>
-              ) : (
-                joined.map((row) => (
-                  <View key={row.event_id} style={styles.joinedRow}>
-                    <Text style={styles.joinedTitle} numberOfLines={1}>
-                      {row.events?.title ?? 'Event'}
-                    </Text>
-                    <Text style={styles.joinedMeta} numberOfLines={1}>
-                      Hosted by {row.events?.profiles?.name || row.events?.profiles?.username || 'Someone'}
-                      {row.events ? ` · ${timeLabel(row.events.expires_at)}` : ''}
-                    </Text>
-                  </View>
-                ))
-              )}
-            </Frosted>
+            {/* Events you're in right now; tap the box (or "See all") for a page with a card for each. */}
+            <Pressable
+              onPress={() => router.push('/profile/joined')}
+              accessibilityRole="button"
+              accessibilityLabel={`Joined, ${joined.length} activities. Open all`}
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <Frosted radius={20} blurTarget={blurTarget} style={styles.joined}>
+                <View style={styles.joinedHeader}>
+                  <Text style={styles.monoLabel}>Joined</Text>
+                  <Text style={styles.linkText}>See all ›</Text>
+                </View>
+                {joined.length === 0 ? (
+                  <Text style={styles.joinedMeta}>You haven&apos;t joined anything yet.</Text>
+                ) : (
+                  // Up to three rows show in full; with more, the list scrolls inside the box.
+                  <ScrollView
+                    style={joined.length > 3 && styles.joinedScroll}
+                    contentContainerStyle={styles.joinedList}
+                    scrollEnabled={joined.length > 3}
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator={joined.length > 3}
+                  >
+                    {joined.map((row) => (
+                      <View key={row.event_id} style={styles.joinedRow}>
+                        <Text style={styles.joinedTitle} numberOfLines={1}>
+                          {row.events?.title ?? 'Event'}
+                        </Text>
+                        <Text style={styles.joinedMeta} numberOfLines={1}>
+                          Hosted by {row.events?.profiles?.name || row.events?.profiles?.username || 'Someone'}
+                          {row.events ? ` · ${timeLabel(row.events.expires_at)}` : ''}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
+                )}
+              </Frosted>
+            </Pressable>
 
             {/* 3. Scrapbook slot. */}
             <View style={styles.scrapbook}>
@@ -450,9 +470,14 @@ const styles = StyleSheet.create({
     color: youColors.ink,
   },
 
-  // "Joined" list: one light row per event you're in.
+
+  // "Joined" list: one light row per event you're in, with "See all" in the header.
   joined: { padding: 16, gap: 8 },
-  joinedRow: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.7)' },
+  joinedHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  joinedList: { gap: 8 },
+  // About three rows tall, with a peek of the fourth so it's clear there's more to scroll.
+  joinedScroll: { maxHeight: JOINED_ROW_HEIGHT * 3 + 8 * 2 + 24 },
+  joinedRow: { minHeight: JOINED_ROW_HEIGHT, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.7)' },
   joinedTitle: { fontFamily: fonts.interSemiBold, fontSize: 15, color: youColors.ink },
   joinedMeta: { fontFamily: fonts.interRegular, fontSize: 13, color: youColors.secondary, marginTop: 2 },
 
