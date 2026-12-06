@@ -112,12 +112,6 @@ export default function SpotlightCarousel({ width, events, loading, onToast }: P
                   style={StyleSheet.absoluteFill}
                 />
 
-                <View style={styles.topRow}>
-                  <View style={styles.sticker}>
-                    <Text style={styles.stickerText}>{others + (isIn ? 1 : 0)} WANT A CREW</Text>
-                  </View>
-                </View>
-
                 <View>
                   <Text style={styles.when}>{event.when.toUpperCase()}</Text>
                   <Text style={styles.title} numberOfLines={2}>
@@ -168,21 +162,10 @@ const useStyles = themed((c) =>
     borderRadius: 20,
     overflow: 'hidden',
     padding: 14,
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end', // text and buttons sit at the bottom of the photo
   },
   loading: { backgroundColor: c.brown, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.92 },
-  topRow: { flexDirection: 'row' },
-  // A frosted-looking pill, like the You tab's round buttons.
-  sticker: {
-    backgroundColor: c.frosted,
-    borderWidth: 1,
-    borderColor: c.frostedBorder,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  stickerText: { color: c.ink, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 1 },
   when: { color: c.brownSecondary, fontFamily: homeFonts.label, fontSize: 11, letterSpacing: 1 },
   title: {
     color: '#FFFFFF',
